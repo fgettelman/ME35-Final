@@ -1,6 +1,7 @@
 # calibrate.py - teach the sensor each marble color. Run it from the REPL:
 #   >>> import calibrate
 # Do this in the arena lighting. It saves calib.json on the ESP32.
+# Each drop loads the next marble, so fill the supply with ONE color at a time.
 import json
 import sensor
 import wheel
@@ -10,13 +11,13 @@ data = {}
 for name in c.COLORS:
     total = [0, 0, 0, 0]
     for i in range(c.CAL_MARBLES):
-        wheel.intake()
-        input("Put %s marble %d in the pocket, then press Enter " % (name, i + 1))
-        wheel.to_sensor()
+        if i == 0:
+            input("Fill the supply with %s marbles only, then press Enter " % name)
+        input("%s marble %d loaded? Press Enter to read it " % (name, i + 1))
         f = sensor.features()
         print("  ", [round(x, 3) for x in f])
         total = [t + x for t, x in zip(total, f)]
-        wheel.release()
+        wheel.drop()                # out it goes; the next marble loads
     data[name] = [t / c.CAL_MARBLES for t in total]
 
 with open("calib.json", "w") as f:

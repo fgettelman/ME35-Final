@@ -8,9 +8,11 @@ CLIENT_ID = "team1-autobot"
 
 TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)
 TOPIC_GOAL = "team1/goal"        # sent by goal_reader.py on the laptop
-TOPIC_GO = "team1/go"            # sent by the "go" button on the RC controller
+TOPIC_GO = "team1/go"            # GO button on the RC controller: pressed ONCE, after the RC bot run
 TOPIC_STATUS = "team1/status"    # the autobot says what it is doing
-TOPIC_CAMERA = "team1/camera"    # tells camera.py to take the photo
+TOPIC_CAMERA = "team1/camera"    # tells tracker.py (or camera.py) to take the photo
+TOPIC_POSE = "team1/pose"        # tracker.py: where the robot and the zone markers are
+MQTT_KEEPALIVE = 60              # seconds; net.py pings the broker 3 times in this time
 
 # ---------- Pins ----------
 I2C_SDA = 21          # VEML6040
@@ -22,12 +24,9 @@ SERVO_PIN = 18        # servo that turns the wheel
 LEFT_EN, LEFT_IN1, LEFT_IN2 = 25, 26, 27
 RIGHT_EN, RIGHT_IN1, RIGHT_IN2 = 32, 33, 19
 
-# ---------- Servo wheel angles (degrees) ----------
-ANGLE_INTAKE = 0      # pocket under the loading hole
-ANGLE_SENSOR = 60     # pocket under the VEML6040
-ANGLE_HOLD = 90       # pocket closed, marble stays in while driving
-ANGLE_EXIT = 150      # pocket over the exit hole, marble falls out
-SERVO_WAIT_MS = 500   # time for the servo to get there
+# ---------- Servo wheel (two slots, 180 degrees apart) ----------
+# The servo rests at 0 or 180. Each drop turns it to the other end (wheel.py).
+SERVO_WAIT_MS = 700   # time for a 180 degree turn
 
 # ---------- Color sensor ----------
 COLORS = ["red", "white", "green", "blue", "yellow"]   # use Milan's color list
@@ -44,23 +43,35 @@ MS_PER_FOOT = 1500    # measure: time to drive 1 ft at SPEED
 MS_PER_90 = 700       # measure: time to turn 90 degrees at SPEED
 PAUSE_MS = 300        # stop between moves
 
-# ---------- Routes ----------
-# A route is a list of moves starting at the Loading Dock:
-#   ("F", feet) forward, ("B", feet) backward, ("L", degrees) left, ("R", degrees) right
-# The robot comes home by doing the route backwards, so it always ends at the dock
-# facing the same way it started.
-# START POSITION: at the Loading Dock, facing LEFT (towards zone C).
-# These numbers are guesses: measure the arena and fix them.
-ZONE_ROUTES = {
-    "C": [("F", 2.0)],
-    "B": [("F", 2.0), ("R", 90), ("F", 1.5)],
-    "A": [("F", 2.0), ("R", 90), ("F", 3.0)],
-}
+# ---------- Camera navigation (nav.py) ----------
+# The overhead camera (laptop/tracker.py) sees the robot's ArUco tag and the floor tags,
+# and sends positions in mm (it knows the printed tag size).
+NAV_SPEED = 45        # percent, driving towards a target
+NAV_SLOW_SPEED = 30   # percent, once closer than SLOW_MM
+SLOW_MM = 100
+STEER_GAIN = 0.6      # motor percent added/removed per degree off course while driving
+TURN_IN_PLACE_DEG = 25  # more off course than this: stop and turn in place first
+TURN_GAIN = 0.5       # motor percent per degree while turning in place...
+TURN_MIN = 25         # ...but at least this (or the motors stall)...
+TURN_MAX = 45         # ...and at most this (or it overshoots, the camera lags a little)
+FACE_TOL_DEG = 4      # close enough when turning to a heading
+TURN_SIGN = 1         # set to -1 if the robot turns AWAY from its target
+ZONE_STOP_MM = 40     # stop this close to a zone tag (tune so the exit hole is over the zone)
+DOCK_STOP_MM = 30     # stop this close to the start position
+POSE_TIMEOUT_MS = 500   # camera hasn't seen the robot for this long: stop and wait
+NAV_TIMEOUT_MS = 30000  # give up on one move after this long
+LOOP_MS = 50
 
-# Route from the dock to the TOP-LEFT cell of the drawing, ending facing UP
-DRAW_START = [("R", 90), ("F", 3.0), ("R", 90), ("F", 3.5), ("L", 90)]
-CELL_FT = 0.25        # distance between drawing cells
-
-def cell_route(row, col):
-    """Route to drawing cell (row, col). Row 0 is the top row of goal.jpg."""
-    return DRAW_START + [("R", 90), ("F", col * CELL_FT), ("L", 90), ("B", row * CELL_FT)]
+# ---------- Drawing: 3-lane grid in front of the drawing tag (ID 4) ----------
+# The tag's top edge ("front") points at the grid and the robot. The robot comes in facing the
+# tag, stops DRAW_STOP_MM in front of it, lined up with a lane, and drops. Marbles roll down
+# the lane towards the tag and stack. Lanes are the columns of goal.jpg.
+DRAW_STOP_MM = 150    # "x": robot tag to drawing tag distance when dropping
+DRAW_APPROACH_MM = 150  # first stop this much farther out, so the last bit is a straight line
+LANE_STOP_MM = 15     # how close is close enough to the drop point
+# Sideways offset of each lane (column 0, 1, 2 of goal.jpg), in mm, + = robot's right
+# as it faces the tag. Measure your printed grid.
+LANE_OFFSETS_MM = [-40, 0, 40]
+# Which row of goal.jpg each lane fills first, second, third. The first marble rolls all
+# the way to the tag end. [0, 1, 2] = the top row of goal.jpg is at the tag end.
+LANE_FILL_ROWS = [0, 1, 2]

@@ -24,9 +24,20 @@ left = Motor(c.LEFT_EN, c.LEFT_IN1, c.LEFT_IN2, c.LEFT_TRIM)
 right = Motor(c.RIGHT_EN, c.RIGHT_IN1, c.RIGHT_IN2, c.RIGHT_TRIM)
 
 
-def stop():
+def motors(left_speed, right_speed):
+    """Sets both motors and returns right away (used by nav.py's camera steering)."""
+    left.speed(max(-100, min(100, left_speed)))
+    right.speed(max(-100, min(100, right_speed)))
+
+
+def halt():
+    """Stops both motors and returns right away."""
     left.speed(0)
     right.speed(0)
+
+
+def stop():
+    halt()
     time.sleep_ms(c.PAUSE_MS)
 
 

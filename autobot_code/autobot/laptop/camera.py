@@ -6,7 +6,7 @@ import paho.mqtt.subscribe as subscribe
 
 BROKER = "192.168.1.10"
 TOPIC_CAMERA = "team1/camera"
-CAMERA_NUMBER = 0    # try 1 if the wrong camera opens
+CAMERA_NUMBER = 1        # 1 = the phone (0 = the Mac's own webcam). Swap if the wrong one opens
 
 
 def take_photo(client, userdata, message):
