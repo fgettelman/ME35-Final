@@ -13,7 +13,7 @@
 | `esp32/nav.py` | ESP32 | Drives to zones A, B, C, the 3 drawing lanes, and back to the dock using the camera's ArUco positions |
 | `esp32/net.py` | ESP32 | Wi-Fi + MQTT, reconnects by itself (motors stop while offline) |
 | `laptop/goal_reader.py` | Laptop | Stage 0: `goal.jpg` -> 3x3 colors -> MQTT |
-| `laptop/make_tags.py` | Laptop | Makes the 5 ArUco tags to print, in `laptop/tags/` |
+| `laptop/make_tags.py` | Laptop | Makes the 5 ArUco tags to print at exact size: `laptop/tags/tags.pdf` |
 | `laptop/tracker.py` | Laptop | Overhead camera (phone, camera 1): finds the ArUco tags, sends robot + zone positions in mm, saves `drawing.jpg` on "capture" |
 | `laptop/camera.py` | Laptop | Only saves `drawing.jpg`. Not needed when `tracker.py` runs (both can't open the camera) |
 
@@ -38,15 +38,16 @@
 3. **Driving:** `import drive; drive.forward(1)`. Measure, and fix `MS_PER_FOOT`.
    Do the same for `drive.turn_left(90)` and `MS_PER_90`. Use the TRIM values if it drifts.
    Test both uphill and downhill, because the floor slopes.
-4. **Tags:** print `laptop/tags/all_tags.png` (or the single PNGs), all the same size, with the black
-   square exactly `TAG_MM` (100 mm) in `tracker.py`: the tracker uses it to turn pixels into mm.
-   Keep the white border. Tape them flat.
+4. **Tags:** print `laptop/tags/tags.pdf` (one tag per US Letter page) at **Actual Size / 100%**,
+   not "Fit to Page". Check that each black square measures `TAG_MM` (100 mm) with a ruler: the
+   tracker uses it to turn pixels into mm. Cut along the dotted line, keeping the white border,
+   and tape them flat.
 
    | ID | Tag | Where it goes |
    | --- | --- | --- |
    | 0 | ROBOT | On top of the robot, top of the page towards the robot's front |
-   | 1 | ZONE A | At zone A |
-   | 2 | ZONE B | At zone B |
+   | 1 | ZONE B | At zone B |
+   | 2 | ZONE A | At zone A |
    | 3 | ZONE C | At zone C |
    | 4 | DRAWING | At the far end of the 3-lane grid, top of the page pointing at the grid |
 

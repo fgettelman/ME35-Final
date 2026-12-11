@@ -4,6 +4,7 @@ import time
 import json
 from umqtt.simple import MQTTClient
 import config as c
+import beep
 
 inbox = {}          # topic -> last message received
 received_at = {}    # topic -> time.ticks_ms() when it arrived
@@ -24,12 +25,19 @@ def _on_message(topic, msg):
         pass                    # plain text like "go"
     inbox[topic] = msg
     received_at[topic] = time.ticks_ms()
-    if topic != c.TOPIC_POSE:   # poses arrive 10 times a second: too many to print
+    if topic != c.TOPIC_POSE:   # poses arrive 10 times a second: too many to print or beep
         print("got", topic, msg)
+        beep.received()
 
 
 def _connect_wifi():
     _wlan.active(True)
+    # The ESP32 stays on its old network through a soft reset (Thonny Stop, Ctrl-D), so
+    # "already connected" may mean the wrong network: leave it and join WIFI_SSID.
+    if _wlan.isconnected() and _wlan.config("essid") != c.WIFI_SSID:
+        print("Wi-Fi: on %s, switching to %s" % (_wlan.config("essid"), c.WIFI_SSID))
+        _wlan.disconnect()
+        time.sleep_ms(500)
     while not _wlan.isconnected():
         print("Wi-Fi: connecting...")
         try:
@@ -53,6 +61,8 @@ def _connect_mqtt():
         client.subscribe(topic)
     _last_ping = time.ticks_ms()
     print("MQTT connected")
+    beep.connected()
+    client.publish(c.TOPIC_STATUS, "connected to MQTT")   # the laptop beeps when it sees this
 
 
 def connect():

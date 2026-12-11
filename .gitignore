@@ -1,0 +1,3 @@
+# Wi-Fi passwords for the ESP32 (copied to the board by hand)
+secrets.py
+__pycache__/

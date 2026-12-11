@@ -2,6 +2,9 @@
 #   >>> import calibrate
 # Do this in the arena lighting. It saves calib.json on the ESP32.
 # Each drop loads the next marble, so fill the supply with ONE color at a time.
+import sys
+sys.path.append("/autobot")
+
 import json
 import sensor
 import wheel

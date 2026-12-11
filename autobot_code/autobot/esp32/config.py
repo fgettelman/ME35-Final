@@ -1,9 +1,17 @@
 # config.py - every setting in one place. Change these to match your robot.
 
 # ---------- Wi-Fi and MQTT ----------
-WIFI_SSID = "your-wifi"
-WIFI_PASS = "your-password"
-MQTT_BROKER = "192.168.1.10"     # ask Milan
+# The Wi-Fi name and password live in secrets.py (not on GitHub), the same file the RC bot uses:
+#   SSID = "..."
+#   PWD = "..."
+# Copy it to the board next to config.py (in /autobot) or at the root.
+try:
+    import secrets
+    WIFI_SSID = secrets.SSID
+    WIFI_PASS = getattr(secrets, "PWD", None) or getattr(secrets, "pwd")   # either spelling
+except ImportError:
+    WIFI_SSID, WIFI_PASS = "your-wifi", "your-password"
+MQTT_BROKER = "10.5.10.52"   
 CLIENT_ID = "team1-autobot"
 
 TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)
@@ -15,10 +23,11 @@ TOPIC_POSE = "team1/pose"        # tracker.py: where the robot and the zone mark
 MQTT_KEEPALIVE = 60              # seconds; net.py pings the broker 3 times in this time
 
 # ---------- Pins ----------
-I2C_SDA = 21          # VEML6040
+I2C_SDA = 21          # VEML6040 on Grove port 2 (the board's I2C port)
 I2C_SCL = 22
-SENSOR_LED = 4        # white LED next to the sensor (the VEML6040 has no light)
-SERVO_PIN = 18        # servo that turns the wheel
+# SENSOR_LED = 4        # white LED next to the sensor (the VEML6040 has no light)
+SERVO_PIN = 4        # servo that turns the wheel
+BUZZER_PIN = 23      # the board's speaker
 
 # Motor driver (L298N style): enable pin (speed) + two direction pins per motor
 LEFT_EN, LEFT_IN1, LEFT_IN2 = 25, 26, 27
@@ -29,7 +38,7 @@ RIGHT_EN, RIGHT_IN1, RIGHT_IN2 = 32, 33, 19
 SERVO_WAIT_MS = 700   # time for a 180 degree turn
 
 # ---------- Color sensor ----------
-COLORS = ["red", "white", "green", "blue", "yellow"]   # use Milan's color list
+COLORS = ["red", "white", "green", "blue", "black"]   # use Milan's color list
 SAMPLES = 5           # readings averaged per marble
 BRIGHT_SCALE = 10000  # brings brightness to about the same size as the color ratios
 MAX_DISTANCE = 0.15   # farther than this from every color = "unknown"
