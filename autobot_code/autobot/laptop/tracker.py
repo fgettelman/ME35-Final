@@ -15,10 +15,11 @@ import time
 import cv2
 import paho.mqtt.client as mqtt
 
-BROKER = "10.5.10.52"
+BROKER = "10.5.13.148" #mia
+#BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"
-CAMERA_NUMBER = 0 if sys.platform == "win32" else 1   # the USB camera: 0 on the Windows laptop, 1 on the Mac
+CAMERA_NUMBER = 1 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
 MIRROR = True            # the USB camera sends a mirrored picture, and mirrored tags can't be read
 
 ARUCO_DICT = cv2.aruco.DICT_4X4_50   # the dictionary your printed markers come from
