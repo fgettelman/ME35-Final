@@ -7,11 +7,26 @@
 # Copy it to the board next to config.py (in /autobot) or at the root.
 try:
     import secrets
-    WIFI_SSID = secrets.SSID
-    WIFI_PASS = getattr(secrets, "PWD", None) or getattr(secrets, "pwd")   # either spelling
 except ImportError:
-    WIFI_SSID, WIFI_PASS = "your-wifi", "your-password"
-MQTT_BROKER = "10.5.10.52"   
+    secrets = None
+
+
+def _secret(names):
+    """The first of these names that secrets.py defines (any of the usual spellings)."""
+    if secrets is None:
+        raise ImportError("no secrets.py on the board: copy it to / or /autobot")
+    for name in names:
+        value = getattr(secrets, name, None)
+        if value is not None:
+            return value
+    raise AttributeError("secrets.py needs one of %s. It has: %s"
+                         % (names, [n for n in dir(secrets) if not n.startswith("_")]))
+
+
+WIFI_SSID = _secret(("SSID", "ssid", "WIFI_SSID", "wifi_ssid"))
+WIFI_PASS = _secret(("PWD", "pwd", "PASSWORD", "password", "WIFI_PASS", "WIFI_PASSWORD", "PASS"))
+MQTT_BROKER = "10.5.13.148" #mia
+# MQTT_BROKER = "10.5.10.52" #maggie
 CLIENT_ID = "team1-autobot"
 
 TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)
@@ -29,9 +44,10 @@ I2C_SCL = 22
 SERVO_PIN = 4        # servo that turns the wheel
 BUZZER_PIN = 23      # the board's speaker
 
-# Motor driver (L298N style): enable pin (speed) + two direction pins per motor
-LEFT_EN, LEFT_IN1, LEFT_IN2 = 25, 26, 27
-RIGHT_EN, RIGHT_IN1, RIGHT_IN2 = 32, 33, 19
+# Motor driver with two inputs per motor (no enable pin): PWM on IN1 = forward, on IN2 = backward.
+# If a wheel turns the wrong way, swap its two numbers.
+LEFT_IN1, LEFT_IN2 = 14, 27      # "motor 2" on the board
+RIGHT_IN1, RIGHT_IN2 = 13, 12    # "motor 1" on the board
 
 # ---------- Servo wheel (two slots, 180 degrees apart) ----------
 # The servo rests at 0 or 180. Each drop turns it to the other end (wheel.py).

@@ -8,8 +8,8 @@ import time
 from machine import Pin, PWM
 import config as c
 
-used = {c.SERVO_PIN, c.I2C_SDA, c.I2C_SCL, c.LEFT_EN, c.LEFT_IN1, c.LEFT_IN2,
-        c.RIGHT_EN, c.RIGHT_IN1, c.RIGHT_IN2}
+used = {c.SERVO_PIN, c.I2C_SDA, c.I2C_SCL, c.LEFT_IN1, c.LEFT_IN2,
+        c.RIGHT_IN1, c.RIGHT_IN2}
 # Output-capable pins on an ESP32 (6-11 are the flash chip, 34-39 are input-only)
 candidates = [p for p in (2, 5, 12, 13, 14, 15, 16, 17, 18, 23) if p not in used]
 
