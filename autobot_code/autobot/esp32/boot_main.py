@@ -7,6 +7,12 @@
 # To switch, change RUN and copy this file again.
 import sys
 import time
+from machine import Pin
+
+# Motors off FIRST. Until a pin is set as an output it floats, and the motor driver can read
+# a floating input as "on" (GPIO 14 also wiggles while the ESP32 boots). Same pins as config.py.
+for _p in (14, 27, 13, 12):
+    Pin(_p, Pin.OUT, value=0)
 
 RUN = "test_drive"
 
