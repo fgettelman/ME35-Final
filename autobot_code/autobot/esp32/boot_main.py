@@ -14,7 +14,7 @@ from machine import Pin
 for _p in (14, 27, 13, 12):
     Pin(_p, Pin.OUT, value=0)
 
-RUN = "test_drive"
+RUN = "test_sort"
 
 # Ctrl-C in this window (plugged in) stops it before the program starts; useful for copying files.
 print("Starting /autobot/%s.py in 3 s (Ctrl-C to stop)" % RUN)

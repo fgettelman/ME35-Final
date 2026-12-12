@@ -25,8 +25,8 @@ def _secret(names):
 
 WIFI_SSID = _secret(("SSID", "ssid", "WIFI_SSID", "wifi_ssid"))
 WIFI_PASS = _secret(("PWD", "pwd", "PASSWORD", "password", "WIFI_PASS", "WIFI_PASSWORD", "PASS"))
-MQTT_BROKER = "10.5.13.148" #mia
-# MQTT_BROKER = "10.5.10.52" #maggie
+# MQTT_BROKER = "10.5.13.148" #mia
+MQTT_BROKER = "10.5.10.52" #maggie
 CLIENT_ID = "team1-autobot"
 
 TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)
@@ -73,17 +73,28 @@ PAUSE_MS = 300        # stop between moves
 # and sends positions in mm (it knows the printed tag size).
 NAV_SPEED = 45        # percent, driving towards a target
 NAV_SLOW_SPEED = 30   # percent, once closer than SLOW_MM
-SLOW_MM = 100
+SLOW_MM = 200         # slow down this far from a target
 STEER_GAIN = 0.6      # motor percent added/removed per degree off course while driving
 TURN_IN_PLACE_DEG = 25  # more off course than this: stop and turn in place first
 TURN_GAIN = 0.5       # motor percent per degree while turning in place...
 TURN_MIN = 25         # ...but at least this (or the motors stall)...
 TURN_MAX = 45         # ...and at most this (or it overshoots, the camera lags a little)
-FACE_TOL_DEG = 4      # close enough when turning to a heading
+FACE_TOL_DEG = 8      # close enough when turning to a heading
+SETTLE_DEG = 15       # closer than this: turn in short taps...
+TAP_MS = 120          # ...of this long...
+SETTLE_MS = 100       # ...then wait this long for the camera to catch up
+NEAR_MM = 80          # this close to a target: no more turning around (no circling)
 TURN_SIGN = 1         # set to -1 if the robot turns AWAY from its target
 ZONE_STOP_MM = 40     # stop this close to a zone tag (tune so the exit hole is over the zone)
 DOCK_STOP_MM = 30     # stop this close to the start position
-POSE_TIMEOUT_MS = 500   # camera hasn't seen the robot for this long: stop and wait
+POSE_TIMEOUT_MS = 500   # camera hasn't seen the robot for this long: stop
+LOST_WAIT_MS = 300      # ...still lost after this: retrace the last moves backwards
+BACKTRACK_MS = 3000     # how much of the last driving it remembers to retrace
+MAX_RESCUES = 3         # left the picture this many times on one move: give up on it
+LOST_BACKUP_MS = 1500   # lost: drive straight towards the middle of the picture this long
+LOST_EXTRA_MS = 400     # ...and once it's seen again, keep going this long (off the edge)
+DRIVE_IN_MAX_STEER = 10 # driving into a drop box: steer at most this much (no turning)
+BACKUP_MS_PER_100MM = 1500  # backing up: time limit per 100 mm, if the camera loses it
 NAV_TIMEOUT_MS = 30000  # give up on one move after this long
 LOOP_MS = 50
 
