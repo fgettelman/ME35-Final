@@ -1,3 +1,6 @@
 # Wi-Fi passwords for the ESP32 (copied to the board by hand)
 secrets.py
 __pycache__/
+
+# Made by goal_reader.py on every read
+goal_check.png
