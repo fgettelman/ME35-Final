@@ -4,24 +4,35 @@ import time
 import config as c
 
 
+def _pwm_off(pin):
+    """A PWM pin that starts at 0%. Plain PWM(pin, freq) starts at 50% on the ESP32,
+    which would run the motor for a moment every time drive.py is imported."""
+    Pin(pin, Pin.OUT, value=0)
+    try:
+        return PWM(Pin(pin), freq=1000, duty_u16=0)
+    except TypeError:                        # older MicroPython: no duty_u16 argument here
+        p = PWM(Pin(pin), freq=1000)
+        p.duty_u16(0)
+        return p
+
+
 class Motor:
-    def __init__(self, en, in1, in2, trim):
-        self.pwm = PWM(Pin(en), freq=1000)
-        self.in1 = Pin(in1, Pin.OUT)
-        self.in2 = Pin(in2, Pin.OUT)
+    """A motor on a two-input driver: PWM on in1 drives forward, PWM on in2 backward."""
+    def __init__(self, in1, in2, trim):
+        self.in1 = _pwm_off(in1)
+        self.in2 = _pwm_off(in2)
         self.trim = trim
         self.speed(0)
 
     def speed(self, s):
         """s goes from -100 (full backward) to 100 (full forward)."""
-        self.in1.value(s > 0)
-        self.in2.value(s < 0)
-        s = min(100, abs(s) * self.trim)
-        self.pwm.duty_u16(int(s * 655.35))
+        duty = int(min(100, abs(s) * self.trim) * 655.35)
+        self.in1.duty_u16(duty if s > 0 else 0)
+        self.in2.duty_u16(duty if s < 0 else 0)
 
 
-left = Motor(c.LEFT_EN, c.LEFT_IN1, c.LEFT_IN2, c.LEFT_TRIM)
-right = Motor(c.RIGHT_EN, c.RIGHT_IN1, c.RIGHT_IN2, c.RIGHT_TRIM)
+left = Motor(c.LEFT_IN1, c.LEFT_IN2, c.LEFT_TRIM)
+right = Motor(c.RIGHT_IN1, c.RIGHT_IN2, c.RIGHT_TRIM)
 
 
 def motors(left_speed, right_speed):
