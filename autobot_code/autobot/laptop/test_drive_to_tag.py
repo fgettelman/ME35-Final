@@ -9,10 +9,12 @@
 #   HOME         back to where the robot was when test_drive.py started
 #   WHERE        the robot reports where it is and which tags it has seen
 #   S            (with esp32/test_sort.py) read the loaded marble, take it to its zone, come home
+#   DROP A=red B=white C=green   stands in for Milan: sends the zone colors on arena/drop
 # The robot's replies print here as [robot] lines. Sounds:
 #   robot connected to MQTT    -> two rising beeps
 #   robot received a command   -> one short high beep
 # Close the camera window (press q in it) to quit.
+import json
 import os
 import subprocess
 import sys
@@ -86,6 +88,15 @@ def prompt():
             cmd = input("go to> ").strip().upper()
         except EOFError:
             return
+        if cmd.startswith("DROP"):            # DROP A=red B=white C=green, like Milan's message
+            pairs = cmd[4:].replace(",", " ").replace(":", "=").split()
+            colors = {k: v.lower() for k, v in (p.split("=", 1) for p in pairs if "=" in p)}
+            if set(colors) != {"A", "B", "C"}:
+                print("use: DROP A=red B=white C=green")
+                continue
+            client.publish(TOPIC_DROP, json.dumps(colors), retain=True)
+            print("sent", TOPIC_DROP, json.dumps(colors))
+            continue
         if cmd == "D":
             cmd = "L1"
         elif cmd == "S":

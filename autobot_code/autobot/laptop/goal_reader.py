@@ -9,6 +9,8 @@ import paho.mqtt.publish as publish
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_GOAL = "team1/goal"
+HERE = os.path.dirname(os.path.abspath(__file__))
+GOAL_DIR = os.path.join(HERE, "goal_image")
 
 BROKER = None                                # same broker as tracker.py
 with open(os.path.join(HERE, "tracker.py")) as f:

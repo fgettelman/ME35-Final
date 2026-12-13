@@ -12,10 +12,45 @@
 | `esp32/drive.py` | ESP32 | Two DC motors (plus timed moves for testing) |
 | `esp32/nav.py` | ESP32 | Drives to zones A, B, C, the 3 drawing lanes, and back to the dock using the camera's ArUco positions |
 | `esp32/net.py` | ESP32 | Wi-Fi + MQTT, reconnects by itself (motors stop while offline) |
-| `laptop/goal_reader.py` | Laptop | Stage 0: `goal.jpg` -> 3x3 colors -> MQTT |
+| `laptop/goal_image/` | Laptop | **Put the goal .jpg here.** `tracker.py` reads it and sends the grid to the robot |
+| `laptop/goal_reader.py` | Laptop | Stage 0: goal image -> 3x3 colors -> MQTT. Used by `tracker.py`; also runs on its own |
+| `laptop/make_goal.py` | Laptop | Makes a random test `goal_image/goal.jpg` like the sample |
 | `laptop/make_tags.py` | Laptop | Makes the 5 ArUco tags to print at exact size: `laptop/tags/tags.pdf` |
-| `laptop/tracker.py` | Laptop | Overhead camera (phone, camera 1): finds the ArUco tags, sends robot + zone positions in mm, saves `drawing.jpg` on "capture" |
+| `laptop/tracker.py` | Laptop | Overhead camera: finds the ArUco tags, sends robot + zone positions in mm, sends the goal grid when a .jpg appears in `goal_image/`, saves `drawing.jpg` on "capture" |
 | `laptop/camera.py` | Laptop | Only saves `drawing.jpg`. Not needed when `tracker.py` runs (both can't open the camera) |
+
+## Running it for real
+
+Two computers, one program each. Nothing else to start.
+
+- **Robot (ESP32):** runs by itself at power-on. `/main.py` on the board is `boot_main.py`, which
+  starts `/autobot/main.py`. Before the real run, set `RUN = "main"` in `boot_main.py`
+  (it may be on `"test_drive"`) and copy it again: `mpremote cp boot_main.py :main.py`.
+- **Laptop:** `python tracker.py` (needs `pip install "opencv-python>=4.7" paho-mqtt pillow`).
+  It is the overhead camera *and* it reads the goal image. The robot can't open a .jpg itself.
+
+Steps:
+
+1. **Laptop:** start `python tracker.py` in `laptop/`. Check that the camera window shows the tags.
+2. **Laptop:** drag Milan's goal image into `laptop/goal_image/` (any name ending in `.jpg`;
+   if there are several, the newest is used). Before or after starting the tracker is fine.
+   Within a second the tracker prints the 3x3 grid and sends it to the robot (`team1/goal`,
+   retained, so the robot gets it even if it is turned on later). Open `goal_image/goal_check.png`
+   and compare it with the image: yellow = where it found the grid, each square = the color it read.
+   A white border around the grid is cropped off. If a square is wrong, see `name_color()` in
+   `goal_reader.py`. Dropping in a new image sends the new grid.
+3. **Robot:** put it on the Loading Dock where the camera can see its tag, and power it on.
+   It saves that spot as "home".
+4. **Milan** sends the drop-zone colors (`arena/drop`).
+5. **RC bot** loads the marbles, then press **GO** (`team1/go`).
+6. **Robot runs on its own:** zones C, B, A first, then the drawing. Each lane (column of the goal
+   image) only accepts its next color; a marble no open spot needs is dropped at the dock.
+7. **Laptop:** when every spot is filled the robot is back at the dock and sends "capture";
+   the tracker saves `drawing.jpg`.
+
+The robot only moves once it has the grid, the drop colors and GO, in any order.
+Practice without Milan's file: `python make_goal.py` writes a random `goal_image/goal.jpg`
+(`--force` to replace it). Without the tracker: `python goal_reader.py` reads and sends the newest image.
 
 ## Setup
 
@@ -62,7 +97,7 @@
    with the exit hole over that lane. Fix `DRAW_STOP_MM` (distance from the tag) and
    `LANE_OFFSETS_MM` (sideways, + = robot's right). Check that `LANE_FILL_ROWS` matches which
    end of goal.jpg is at the tag.
-7. **MQTT:** run `goal_reader.py` and send test messages, for example with mosquitto:
+7. **MQTT:** with `tracker.py` running, run `make_goal.py` (or copy a .jpg into `goal_image/`) and check `goal_check.png`. Send test messages, for example with mosquitto:
    `mosquitto_pub -h BROKER -t arena/drop -m '{"A":"red","B":"white","C":"green"}'`
    `mosquitto_pub -h BROKER -t team1/go -m go` (GO is pressed once, to start the whole run)
 8. **Reconnect:** during a run, turn the Wi-Fi hotspot or broker off and on. The robot should
