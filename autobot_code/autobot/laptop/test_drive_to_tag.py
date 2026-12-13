@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_TEST = "team1/test_goto"          # must match esp32/test_drive.py
 TOPIC_STATUS = "team1/status"
 TOPIC_GO = "team1/go"                   # must match TOPIC_GO in esp32/config.py (the RC controller's GO)
+TOPIC_DROP = "arena/drop"               # Milan's topic, same as TOPIC_DROP in esp32/config.py
 
 # Use the same broker as tracker.py, without starting the tracker yet
 BROKER = None
@@ -88,7 +89,8 @@ def prompt():
             cmd = input("go to> ").strip().upper()
         except EOFError:
             return
-        if cmd.startswith("DROP"):            # DROP A=red B=white C=green, like Milan's message
+        if cmd.startswith("DROP "):           # DROP A=red B=white C=green, like Milan's message
+                                              # (DROP alone goes to test_lanes.py below)
             pairs = cmd[4:].replace(",", " ").replace(":", "=").split()
             colors = {k: v.lower() for k, v in (p.split("=", 1) for p in pairs if "=" in p)}
             if set(colors) != {"A", "B", "C"}:

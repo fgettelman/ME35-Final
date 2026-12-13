@@ -40,12 +40,13 @@ ZONE_FOR_COLOR = {"red": "A", "green": "B", "blue": "C"}
 # The tags are about 150 mm wide, so a tag's edge is 75 mm from its center.
 ZONE_OFFSET_MM = (175, 0)    # zones A/B/C: 100 mm right of the tag's right edge, level with it
 ZONE_HEADING = 180           # ...facing LEFT (towards the tag), then drops in the blue box
-HOME_OFFSET_MM = (-300, -75) # home: 300 mm LEFT of the HOME tag (ID 5)'s center, level with
+HOME_OFFSET_MM = (-259, -126) # (measured 2026-12-13: home is 259 mm left of / 126 mm above the HOME tag)
+# was (-300, -75): home: 300 mm LEFT of the HOME tag (ID 5)'s center, level with
                              # its TOP edge (-75 = half a 150 mm tag, upwards; more negative = higher)
 HOME_HEADING = -90           # ...pointing UP
 HOME_APPROACH = False        # home: drive straight to the spot, then turn (no approach from below,
                              # which went towards the bottom edge of the picture)
-HOME_SPOT = (1312, 1326)     # home as a fixed spot in camera mm (from WHERE). Used instead of the
+HOME_SPOT = (1860, 1354)     # home as a fixed spot in camera mm (from WHERE, robot on home, 2026-12-13). Used instead of the
                              # HOME tag offset above. None = use the HOME tag.
 APPROACH_MM = 150            # first stop this much farther out, then drives straight in, so it
                              # arrives level with the tag (centered up/down) and already facing it
