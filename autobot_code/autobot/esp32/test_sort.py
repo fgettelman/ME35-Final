@@ -1,13 +1,17 @@
 # test_sort.py - sensor + drive test: read a marble, take it to its zone, drop it, come home.
-# Each zone has a fixed color below (not from Milan over MQTT yet).
+# Which color each zone wants comes over MQTT, from Milan's drop message on c.TOPIC_DROP
+# ("arena/drop"), e.g. {"A": "red", "B": "white", "C": "green"}. Each zone takes ONE marble.
+# A new drop message replaces the colors and empties the zones again. To test without Milan,
+# type at the laptop prompt:  DROP A=red B=white C=green
 #
 # 1. On the laptop:  python test_drive_to_tag.py   (camera + the "go to>" prompt)
 # 2. Put the robot at home with its tag in view. Run this file (Thonny: open + Run), or set
 #    RUN = "test_sort" in boot_main.py and copy it to the board as main.py for battery.
 #    Needs in /autobot: config.py, secrets.py, net.py, nav.py, drive.py, beep.py, calib.json
 # 3. Drop a marble in the funnel, then type S at the laptop's prompt. The robot:
-#      reads the color -> drives to the spot to the right of that zone's tag, faces left
-#      -> drops the marble -> drives back home.   A color with no zone is dropped at home.
+#      reads the color -> drives to the spot to the right of the zone that wants it, faces left
+#      -> drops the marble -> drives back home.   A color no open zone wants is dropped at home.
+#    Before the drop message has arrived, S does nothing (the marble stays loaded).
 #    Home is next to the HOME tag (ID 5): to its left, robot pointing up (camera view).
 #    A, B, C and HOME drive to those spots without dropping. WHERE reports the positions.
 #    F drives forward 1 s at NAV_SPEED without the camera (checks the motors inside this program).
@@ -38,8 +42,43 @@ import net
 import nav
 import drive
 
-# ---------- Which color goes to which zone (change freely) ----------
-ZONE_FOR_COLOR = {"red": "A", "green": "B", "blue": "C"}
+# ---------- Which color goes to which zone: from the drop message over MQTT ----------
+drop_msg = None      # the drop message the zones below come from
+zone_colors = {}     # "A"/"B"/"C" -> color it wants, from the drop message
+filled = set()       # zones that already got their marble
+
+
+def parse_drop(msg):
+    """Milan's message, {"A": "red", "B": "white", "C": "green"} (net.py already turned the
+    JSON into a dict) -> the same, with zone letters upper case and colors lower case."""
+    if not isinstance(msg, dict):
+        return {}
+    return {str(k).strip().upper(): str(v).strip().lower() for k, v in msg.items()
+            if str(k).strip().upper() in ("A", "B", "C")}
+
+
+def check_drop_msg():
+    """Takes up a new drop message: new zone colors, all zones empty again."""
+    global drop_msg, zone_colors, filled
+    msg = net.inbox.get(c.TOPIC_DROP)
+    if msg is None or msg == drop_msg:
+        return
+    drop_msg = msg
+    zone_colors = parse_drop(msg)
+    filled = set()
+    if zone_colors:
+        say("drop colors: " + ", ".join("%s=%s" % (z, zone_colors[z]) for z in sorted(zone_colors)))
+    else:
+        say("could not read the drop message %r: expected {\"A\": \"red\", ...}" % (msg,))
+
+
+def zone_for(color):
+    """The first zone (A, B, C) that wants this color and has no marble yet, or None."""
+    for z in sorted(zone_colors):
+        if zone_colors[z] == color and z not in filled:
+            return z
+    return None
+
 # Where the robot parks, as seen in the camera picture (mm; x = right, y = down) measured from
 # a tag's center to the robot's tag, and which way it then faces (heading on screen:
 # 0 = right, 90 = down, 180 = left, -90 = up).
@@ -184,12 +223,16 @@ def sort_one(home):
     if nav.pose() is None:
         say("the camera can't see the robot's tag: not moving")
         return
+    check_drop_msg()
+    if not zone_colors:
+        say("no drop colors yet (%s): not sorting, the marble stays loaded" % c.TOPIC_DROP)
+        return
     color, detail = read_color()
-    zone = ZONE_FOR_COLOR.get(color)
+    zone = zone_for(color)
     say("read %s (%s)" % (color or "unknown", detail))
 
     if zone is None:
-        say("%s has no zone: dropping it here at home" % (color or "unknown color"))
+        say("no open zone wants %s: dropping it here at home" % (color or "unknown color"))
         drop()
         return
     if nav.zone(zone) is None:
@@ -200,7 +243,10 @@ def sort_one(home):
     say("%s -> zone %s, driving there" % (color, zone))
     if park(zone, ZONE_OFFSET_MM, ZONE_HEADING, into_box=True):
         drop()
-        say("dropped %s at zone %s, backing out of the box" % (color, zone))
+        filled.add(zone)
+        left = [z for z in sorted(zone_colors) if z not in filled]
+        say("dropped %s at zone %s, backing out of the box. Zones still open: %s"
+            % (color, zone, ", ".join("%s=%s" % (z, zone_colors[z]) for z in left) or "none"))
         nav.back_up(BACK_UP_MM)
     else:
         say("couldn't reach zone %s (timeout or lost the robot): bringing it back" % zone)
@@ -222,12 +268,15 @@ def main():
         if early is not None:
             say("received %s, but the camera can't see the robot yet. Not moving" % early)
         time.sleep_ms(c.LOOP_MS)
-    say("start = x %d, y %d, heading %d. Colors: %s. HOME tag %s. Load a marble and type S"
-        % (int(home[0]), int(home[1]), int(home[2]), ZONE_FOR_COLOR,
+    check_drop_msg()
+    say("start = x %d, y %d, heading %d. Drop colors: %s. HOME tag %s. Load a marble and type S"
+        % (int(home[0]), int(home[1]), int(home[2]),
+           zone_colors or "none yet (waiting for %s)" % c.TOPIC_DROP,
            "seen" if nav.zone("home") else "NOT seen yet (ID 5)"))
 
     while True:
         net.check()
+        check_drop_msg()
         cmd = net.inbox.pop(TOPIC_TEST, None)
         if cmd is None:
             time.sleep_ms(50)
