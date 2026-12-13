@@ -32,7 +32,7 @@ mirror = tracker_setting("MIRROR")
 ZONE_IDS = tracker_setting("ZONE_IDS")
 NAMES = {ROBOT_ID: "ROBOT"}
 for zone, tag_id in ZONE_IDS.items():
-    NAMES[tag_id] = "DRAWING" if zone == "drawing" else "ZONE " + zone
+    NAMES[tag_id] = zone.upper() if zone in ("drawing", "home") else "ZONE " + zone
 print("Looking for:", ", ".join("ID %d = %s" % (i, n) for i, n in sorted(NAMES.items())))
 
 detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50),

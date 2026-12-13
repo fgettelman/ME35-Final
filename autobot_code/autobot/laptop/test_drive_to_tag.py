@@ -8,6 +8,7 @@
 #   L0, L1, L2   line up with lane 0, 1, 2 in front of the drawing tag (D = L1)
 #   HOME         back to where the robot was when test_drive.py started
 #   WHERE        the robot reports where it is and which tags it has seen
+#   S            (with esp32/test_sort.py) read the loaded marble, take it to its zone, come home
 # The robot's replies print here as [robot] lines. Sounds:
 #   robot connected to MQTT    -> two rising beeps
 #   robot received a command   -> one short high beep
@@ -64,7 +65,7 @@ def on_message(client, userdata, message):
     print("\n[robot] " + text + "\ngo to> ", end="", flush=True)
     if text == "connected to MQTT":
         play("connected")
-    elif text.startswith("test_drive: received"):
+    elif text.startswith(("test_drive: received", "test_sort: received")):
         play("received")
 
 
@@ -73,11 +74,11 @@ client.on_message = on_message
 client.connect(BROKER)
 client.loop_start()
 
-COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE"}
+COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE", "SORT", "F"}
 
 
 def prompt():
-    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE")
+    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE, S (sort a marble, test_sort.py), F (1 s forward, no camera)")
     while True:
         try:
             cmd = input("go to> ").strip().upper()
@@ -85,11 +86,13 @@ def prompt():
             return
         if cmd == "D":
             cmd = "L1"
+        elif cmd == "S":
+            cmd = "SORT"
         if cmd in COMMANDS:
             client.publish(TOPIC_TEST, cmd)
             print("sent", cmd)
         elif cmd:
-            print("unknown: use A, B, C, L0, L1, L2, D, HOME or WHERE")
+            print("unknown: use A, B, C, L0, L1, L2, D, HOME, WHERE, S or F")
 
 
 # The prompt runs beside the tracker; the tracker keeps the main thread (macOS needs the

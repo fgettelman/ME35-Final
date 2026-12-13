@@ -20,24 +20,24 @@ import cv2
 import paho.mqtt.client as mqtt
 import goal_reader
 
-BROKER = "10.5.13.148" #mia
-#BROKER = "10.5.10.52" #maggie
+# BROKER = "10.5.13.148" #mia
+BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"
-CAMERA_NUMBER = 1 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
+CAMERA_NUMBER = 0 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
 MIRROR = True            # the USB camera sends a mirrored picture, and mirrored tags can't be read
 
 ARUCO_DICT = cv2.aruco.DICT_4X4_50   # the dictionary your printed markers come from
 ROBOT_ID = 0                         # marker ID on top of the robot
 # Marker ID at each zone. "drawing" sits at the far end of the 3-lane grid, its top edge
 # pointing at the grid (towards the robot). Same IDs as make_tags.py.
-ZONE_IDS = {"A": 2, "B": 1, "C": 3, "drawing": 4}
+ZONE_IDS = {"A": 2, "B": 1, "C": 3, "drawing": 4, "home": 5}   # home: test_sort.py parks next to it
 # The robot's front is the marker's top edge. If the marker is stuck on turned, put the
 # angle here (90 = the front is the marker's right edge, clockwise on screen).
 HEADING_OFFSET = 0
 # Side of the printed black square, in mm. All tags must be printed the same size.
 # The floor tags (zones, drawing) set the scale; the robot's tag sits higher, so it isn't used.
-TAG_MM = 100
+TAG_MM = 150    # the arena's tags are about 15 cm. Measure one: all distances scale with this
 SEND_EVERY_S = 0.1
 SHOW_WINDOW = True       # press q in the window to quit
 

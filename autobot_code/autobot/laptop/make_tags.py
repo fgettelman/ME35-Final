@@ -18,6 +18,7 @@ TAGS = [                             # (ID, label) - the IDs must match tracker.
     (2, "ZONE A"),
     (3, "ZONE C"),
     (4, "DRAWING"),
+    (5, "HOME"),
 ]
 TAG_PX = 600                         # black square in pixels
 DPI = TAG_PX / (TAG_MM / 25.4)       # so that TAG_PX pixels print as TAG_MM

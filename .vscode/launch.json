@@ -1,0 +1,23 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Drive test (laptop: camera + go to> prompt)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/autobot_code/autobot/laptop/test_drive_to_tag.py",
+            "cwd": "${workspaceFolder}/autobot_code/autobot/laptop",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Tag viewer (laptop)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/autobot_code/autobot/laptop/test_see_tags.py",
+            "cwd": "${workspaceFolder}/autobot_code/autobot/laptop",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        }
+    ]
+}
