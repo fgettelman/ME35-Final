@@ -25,7 +25,7 @@ import paho.mqtt.client as mqtt
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_TEST = "team1/test_goto"          # must match esp32/test_drive.py
 TOPIC_STATUS = "team1/status"
-TOPIC_DROP = "arena/drop"               # Milan's topic, same as TOPIC_DROP in esp32/config.py
+TOPIC_GO = "team1/go"                   # must match TOPIC_GO in esp32/config.py (the RC controller's GO)
 
 # Use the same broker as tracker.py, without starting the tracker yet
 BROKER = None
@@ -78,11 +78,11 @@ client.connect(BROKER)
 client.loop_start()
 
 COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE", "SORT", "F"}
+LANE_COMMANDS = {"LINE", "DROP", "BACK", "DIST", "SPACE", "SHIFT"}     # test_lanes.py only
 
 
 def prompt():
-    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE, S (sort a marble, test_sort.py), F (1 s forward, no camera),"
-          " DROP A=red B=white C=green (zone colors, like Milan)")
+    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE, S (sort a marble, test_sort.py), F (1 s forward, no camera), GO (start run_zones.py)")
     while True:
         try:
             cmd = input("go to> ").strip().upper()
@@ -101,11 +101,18 @@ def prompt():
             cmd = "L1"
         elif cmd == "S":
             cmd = "SORT"
-        if cmd in COMMANDS:
+        if cmd == "GO":                    # stands in for the RC controller (run_zones.py)
+            client.publish(TOPIC_GO, "go")
+            print("sent GO on", TOPIC_GO)
+        elif cmd in COMMANDS:
+            client.publish(TOPIC_TEST, cmd)
+            print("sent", cmd)
+        elif cmd and cmd.split()[0] in LANE_COMMANDS:   # test_lanes.py: LINE 1, DROP, BACK, DIST 300, ...
             client.publish(TOPIC_TEST, cmd)
             print("sent", cmd)
         elif cmd:
-            print("unknown: use A, B, C, L0, L1, L2, D, HOME, WHERE, S or F")
+            print("unknown: use A, B, C, L0, L1, L2, D, HOME, WHERE, S, F, GO,"
+                  " or for test_lanes.py LINE n, DROP, BACK, DIST n, SPACE n, SHIFT n")
 
 
 # The prompt runs beside the tracker; the tracker keeps the main thread (macOS needs the
