@@ -1,12 +1,21 @@
 # goal_reader.py - Stage 0, runs on the laptop:  python goal_reader.py
 # Needs:  pip install pillow paho-mqtt
-# Reads goal.jpg, finds the color of each of the 9 squares and sends them to the autobot.
+# Reads the goal image in goal_image/ (goal.png or goal.jpg), finds the color of each of the
+# 9 squares and sends them to the autobot. The broker is the one in tracker.py.
 import json
+import os
 from PIL import Image
 import paho.mqtt.publish as publish
 
-BROKER = "192.168.1.10"
+HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_GOAL = "team1/goal"
+
+BROKER = None                                # same broker as tracker.py
+with open(os.path.join(HERE, "tracker.py")) as f:
+    for line in f:
+        if line.startswith("BROKER"):
+            BROKER = line.split("=")[1].split("#")[0].strip().strip("\"'")
+            break
 
 # Colors that can appear in the image (name: red, green, blue).
 # Use the same names as Milan's color list and the robot's config.py.
@@ -16,9 +25,17 @@ PALETTE = {
     "green": (30, 160, 60),
     "blue": (30, 60, 200),
     "yellow": (230, 210, 40),
+    "black": (20, 20, 20),
 }
 
-img = Image.open("goal.jpg").convert("RGB")
+for name in ("goal.png", "goal.jpg", "goal.jpeg"):
+    path = os.path.join(HERE, "goal_image", name)
+    if os.path.exists(path):
+        break
+else:
+    raise SystemExit("No goal.png or goal.jpg in " + os.path.join(HERE, "goal_image"))
+print("Reading", path)
+img = Image.open(path).convert("RGB")
 w, h = img.size
 
 grid = []
