@@ -1,21 +1,17 @@
 # controller.py - runs on the CONTROLLER ESP32 (BLE central)
 # Copy to the controller board as main.py (or import it from main.py).
 #
-# NOTE: do not keep a file called neopixel.py on this board - it would shadow
-# MicroPython's built-in neopixel module. Rename your demo file if needed.
-#
-# NEW: a start button publishes an MQTT message over WiFi so the separate
+# A start button publishes an MQTT message over WiFi so the separate
 # autonomous robot knows to begin its job. (Needs umqtt.simple - see below.)
 #   One-time install while the board is on WiFi:
 #       import mip; mip.install("umqtt.simple")
 
 import bluetooth
 import struct
-import neopixel
 import network
 import _thread
 import uasyncio as asyncio
-from machine import Pin, PWM, ADC
+from machine import Pin, ADC
 from time import ticks_ms, ticks_diff, sleep_ms
 from umqtt.simple import MQTTClient
 
@@ -27,7 +23,6 @@ from umqtt.simple import MQTTClient
 DEVICE_NAME = "RC-CAR"
 SERVICE_UUID = "6e0a0001-0000-4c0e-9c52-0d1c5a7a0001"
 DRIVE_UUID = "6e0a0002-0000-4c0e-9c52-0d1c5a7a0001"    # controller -> car (write)
-FINISH_UUID = "6e0a0003-0000-4c0e-9c52-0d1c5a7a0001"   # car -> controller (notify)
 SCAN_MS = 5000
 SCAN_INTERVAL_US = 30000
 SCAN_WINDOW_US = 30000
@@ -71,32 +66,6 @@ START_COOLDOWN_MS = 2000          # ignore repeat presses for this long
 START_EXPIRE_MS = 10000           # drop a start press that could not be sent within this time
                                   # (so the bot never starts late, long after you pressed)
 
-# ---------- Celebration ----------
-NEO_PIN = 15
-NEO_COUNT = 4
-NEO_BRIGHTNESS = 0.2         # 0.0 - 1.0
-BUZZER_PIN = 23
-BUZZER_DUTY = 32768          # 50 % = loudest clean tone
-CELEBRATION_MS = 4000        # how long the light show lasts
-CELEB_STEP_MS = 120          # speed of the color chase
-CELEB_COLORS = [             # (R, G, B) 0-255, cycles around the LEDs
-    (255, 0, 0),
-    (255, 120, 0),
-    (255, 255, 0),
-    (0, 255, 0),
-    (0, 200, 255),
-    (0, 0, 255),
-    (160, 0, 255),
-    (255, 0, 140),
-]
-CELEB_MELODY = [             # (frequency Hz, duration ms); frequency 0 = rest
-    (523, 110), (659, 110), (784, 110), (1047, 250),
-    (0, 100),
-    (784, 110), (1047, 400),
-]
-MELODY_GAP_MS = 30           # silence after each note
-MELODY_REPEATS = 2
-
 # =====================================================================
 
 _IRQ_SCAN_RESULT = 5
@@ -107,11 +76,9 @@ _IRQ_GATTC_SERVICE_RESULT = 9
 _IRQ_GATTC_SERVICE_DONE = 10
 _IRQ_GATTC_CHARACTERISTIC_RESULT = 11
 _IRQ_GATTC_CHARACTERISTIC_DONE = 12
-_IRQ_GATTC_NOTIFY = 18
 
 _SERVICE_UUID = bluetooth.UUID(SERVICE_UUID)
 _DRIVE_UUID = bluetooth.UUID(DRIVE_UUID)
-_FINISH_UUID = bluetooth.UUID(FINISH_UUID)
 
 
 # ---------------------------------------------------------------------
@@ -144,7 +111,6 @@ class ControllerBLE:
         self.ble = bluetooth.BLE()
         self.ble.active(True)
         self.ble.irq(self._irq)
-        self.finish_flag = False
         self.conn = None
         self.ready = False
         self._clear()
@@ -157,7 +123,6 @@ class ControllerBLE:
         self.service_done = False
         self.chars_done = False
         self.h_drive = None
-        self.h_finish = None
 
     @property
     def connected(self):
@@ -189,20 +154,13 @@ class ControllerBLE:
             self.service_done = True
         elif event == _IRQ_GATTC_CHARACTERISTIC_RESULT:
             conn_handle, def_handle, value_handle, properties, uuid = data
-            if conn_handle == self.conn:
-                if uuid == _DRIVE_UUID:
-                    self.h_drive = value_handle
-                elif uuid == _FINISH_UUID:
-                    self.h_finish = value_handle
+            if conn_handle == self.conn and uuid == _DRIVE_UUID:
+                self.h_drive = value_handle
         elif event == _IRQ_GATTC_CHARACTERISTIC_DONE:
             self.chars_done = True
-        elif event == _IRQ_GATTC_NOTIFY:
-            conn_handle, value_handle, notify_data = data
-            if conn_handle == self.conn and value_handle == self.h_finish:
-                self.finish_flag = True
 
     async def connect(self):
-        """Scan, connect, discover and subscribe. Returns True when ready."""
+        """Scan, connect and discover. Returns True when ready."""
         self.ready = False
         self._clear()
 
@@ -231,16 +189,8 @@ class ControllerBLE:
         self.ble.gattc_discover_characteristics(
             self.conn, self.service_range[0], self.service_range[1])
         await _wait_for(lambda: self.chars_done, DISCOVER_TIMEOUT_MS)
-        if self.h_drive is None or self.h_finish is None:
-            print("BLE: characteristics not found")
-            self._drop()
-            return False
-
-        # Turn on notifications: the CCCD sits right after the characteristic value.
-        try:
-            self.ble.gattc_write(self.conn, self.h_finish + 1, b"\x01\x00", 1)
-        except OSError as e:
-            print("Subscribe failed:", e)
+        if self.h_drive is None:
+            print("BLE: characteristic not found")
             self._drop()
             return False
 
@@ -323,61 +273,6 @@ def read_joystick():
     else:
         pressed = joy_button
     return steer, throttle, pressed
-
-
-# ---------------------------------------------------------------------
-# Celebration (runs in the background)
-# ---------------------------------------------------------------------
-lights = neopixel.NeoPixel(Pin(NEO_PIN), NEO_COUNT)
-buzzer = PWM(Pin(BUZZER_PIN), freq=1000, duty_u16=0)
-_celebration_tasks = []
-
-
-def _scaled(color):
-    return tuple(int(c * NEO_BRIGHTNESS) for c in color)
-
-
-def _lights_off():
-    for i in range(NEO_COUNT):
-        lights[i] = (0, 0, 0)
-    lights.write()
-
-
-async def _light_show():
-    t0 = ticks_ms()
-    step = 0
-    try:
-        while ticks_diff(ticks_ms(), t0) < CELEBRATION_MS:
-            for i in range(NEO_COUNT):
-                lights[i] = _scaled(CELEB_COLORS[(step + i) % len(CELEB_COLORS)])
-            lights.write()
-            step += 1
-            await asyncio.sleep_ms(CELEB_STEP_MS)
-    finally:
-        _lights_off()
-
-
-async def _sound():
-    try:
-        for _ in range(MELODY_REPEATS):
-            for freq, ms in CELEB_MELODY:
-                if freq > 0:
-                    buzzer.freq(freq)
-                    buzzer.duty_u16(BUZZER_DUTY)
-                await asyncio.sleep_ms(ms)
-                buzzer.duty_u16(0)
-                await asyncio.sleep_ms(MELODY_GAP_MS)
-    finally:
-        buzzer.duty_u16(0)
-
-
-def start_celebration():
-    """Non-blocking. A new finish restarts the show."""
-    global _celebration_tasks
-    for t in _celebration_tasks:
-        t.cancel()
-    _celebration_tasks = [asyncio.create_task(_light_show()),
-                          asyncio.create_task(_sound())]
 
 
 # ---------------------------------------------------------------------
@@ -500,17 +395,7 @@ async def joystick_task(link):
         await asyncio.sleep_ms(JOY_SEND_MS)
 
 
-async def finish_task(link):
-    while True:
-        if link.finish_flag:
-            link.finish_flag = False
-            print("FINISH LINE reached - celebrating!")
-            start_celebration()
-        await asyncio.sleep_ms(20)
-
-
 async def main():
-    _lights_off()
     if AUTO_CENTER:
         print("Keep the joystick untouched - calibrating...")
         await calibrate_center()
@@ -518,7 +403,6 @@ async def main():
     link = ControllerBLE()
     asyncio.create_task(connection_task(link))
     asyncio.create_task(joystick_task(link))
-    asyncio.create_task(finish_task(link))
     try:
         _thread.stack_size(16 * 1024)           # WiFi/MQTT code needs more than the tiny default
     except Exception:
