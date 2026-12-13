@@ -9,10 +9,12 @@
 #   HOME         back to where the robot was when test_drive.py started
 #   WHERE        the robot reports where it is and which tags it has seen
 #   S            (with esp32/test_sort.py) read the loaded marble, take it to its zone, come home
+#   DROP A=red B=white C=green   stands in for Milan: sends the zone colors on arena/drop
 # The robot's replies print here as [robot] lines. Sounds:
 #   robot connected to MQTT    -> two rising beeps
 #   robot received a command   -> one short high beep
 # Close the camera window (press q in it) to quit.
+import json
 import os
 import subprocess
 import sys
@@ -23,6 +25,7 @@ import paho.mqtt.client as mqtt
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_TEST = "team1/test_goto"          # must match esp32/test_drive.py
 TOPIC_STATUS = "team1/status"
+TOPIC_DROP = "arena/drop"               # Milan's topic, same as TOPIC_DROP in esp32/config.py
 
 # Use the same broker as tracker.py, without starting the tracker yet
 BROKER = None
@@ -78,12 +81,22 @@ COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE", "SORT", "F"}
 
 
 def prompt():
-    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE, S (sort a marble, test_sort.py), F (1 s forward, no camera)")
+    print("Commands: A, B, C, L0, L1, L2 (D = L1), HOME, WHERE, S (sort a marble, test_sort.py), F (1 s forward, no camera),"
+          " DROP A=red B=white C=green (zone colors, like Milan)")
     while True:
         try:
             cmd = input("go to> ").strip().upper()
         except EOFError:
             return
+        if cmd.startswith("DROP"):            # DROP A=red B=white C=green, like Milan's message
+            pairs = cmd[4:].replace(",", " ").replace(":", "=").split()
+            colors = {k: v.lower() for k, v in (p.split("=", 1) for p in pairs if "=" in p)}
+            if set(colors) != {"A", "B", "C"}:
+                print("use: DROP A=red B=white C=green")
+                continue
+            client.publish(TOPIC_DROP, json.dumps(colors), retain=True)
+            print("sent", TOPIC_DROP, json.dumps(colors))
+            continue
         if cmd == "D":
             cmd = "L1"
         elif cmd == "S":
