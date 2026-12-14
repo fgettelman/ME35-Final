@@ -19,8 +19,8 @@ import time
 import cv2
 import paho.mqtt.client as mqtt
 
-#BROKER = "10.5.13.148" #mia
-BROKER = "10.5.10.52" #maggie
+BROKER = "10.5.13.148" #mia
+#BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"
 CAMERA_NUMBER = 0 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
