@@ -1,8 +1,7 @@
 # tracker.py - runs on the laptop with the overhead camera:  python tracker.py
 # Needs:  pip install "opencv-python>=4.7" paho-mqtt pillow
 #
-# Stage 0: put the goal image in laptop/goal_image/ (any .jpg name). Within a second this
-# reads it (goal_reader.py), saves goal_check.png next to it, and sends the grid to the robot.
+# Stage 0 (the goal image) is separate: put it in goal_image/ and run  python goal_reader.py
 #
 # Finds the ArUco markers on the robot and on zones A, B, C, and sends their positions
 # to the autobot about 10 times a second:
@@ -18,10 +17,9 @@ import sys
 import time
 import cv2
 import paho.mqtt.client as mqtt
-import goal_reader
 
-# BROKER = "10.5.13.148" #mia
-BROKER = "10.5.10.52" #maggie
+BROKER = "10.5.13.148" #mia
+#BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"
 CAMERA_NUMBER = 0 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
@@ -72,32 +70,7 @@ cam = cv2.VideoCapture(CAMERA_NUMBER)
 zones = {}                                   # last place each zone tag was seen, in pixels
 zone_sides = {}                              # and its side length in pixels, for the scale
 last_send = 0
-goal_sent = None                             # (file, modified time) of the goal image already sent
-last_goal_check = 0
-
-
-def check_goal():
-    """Sends the goal grid when a new or changed .jpg is in goal_image/."""
-    global goal_sent
-    path = goal_reader.find_goal()
-    if not path or (path, os.path.getmtime(path)) == goal_sent:
-        return
-    try:
-        grid = goal_reader.read_goal(path)
-    except Exception as e:                   # e.g. the file is still being copied: try again
-        print("Could not read %s yet: %s" % (path, e))
-        return
-    print("Goal image", path)
-    for line in grid:
-        print("   ", line)
-    goal_reader.send_goal(grid, client)
-    goal_sent = (path, os.path.getmtime(path))
-
-
 while True:
-    if time.time() - last_goal_check > 1:
-        check_goal()
-        last_goal_check = time.time()
     ok, frame = cam.read()
     if not ok:
         print("Could not read the camera")

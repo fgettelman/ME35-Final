@@ -2,6 +2,7 @@
 # Needs:  pip install pillow paho-mqtt
 # Reads the goal image in goal_image/ (goal.png or goal.jpg), finds the color of each of the
 # 9 squares and sends them to the autobot. The broker is the one in tracker.py.
+import colorsys
 import json
 import os
 from PIL import Image
@@ -19,16 +20,16 @@ with open(os.path.join(HERE, "tracker.py")) as f:
             BROKER = line.split("=")[1].split("#")[0].strip().strip("\"'")
             break
 
-# Colors that can appear in the image (name: red, green, blue).
-# Use the same names as Milan's color list and the robot's config.py.
-PALETTE = {
-    "red": (200, 30, 30),
-    "white": (240, 240, 240),
-    "green": (30, 160, 60),
-    "blue": (30, 60, 200),
-    "yellow": (230, 210, 40),
-    "black": (20, 20, 20),
-}
+# Milan's colors: red, green, blue, black, white (same names as COLORS in the robot's config.py).
+# Named by hue, not by the nearest RGB value, so lighter or darker shades still work
+# (e.g. a light blue square, which the nearest-RGB way read as white).
+def name_color(rgb):
+    h, s, v = colorsys.rgb_to_hsv(*(x / 255 for x in rgb))
+    if s < 0.25 or v < 0.15:                 # grey-ish or very dark: black or white
+        return "black" if v < 0.35 else "white"
+    hue = h * 360
+    return "red" if hue < 40 or hue >= 300 else "green" if hue < 160 else "blue"
+
 
 for name in ("goal.png", "goal.jpg", "goal.jpeg"):
     path = os.path.join(HERE, "goal_image", name)
@@ -48,7 +49,7 @@ for row in range(3):
         box = (int((col + 0.25) * w / 3), int((row + 0.25) * h / 3),
                int((col + 0.75) * w / 3), int((row + 0.75) * h / 3))
         avg = img.crop(box).resize((1, 1), Image.BOX).getpixel((0, 0))
-        name = min(PALETTE, key=lambda n: sum((a - b) ** 2 for a, b in zip(avg, PALETTE[n])))
+        name = name_color(avg)
         line.append(name)
     grid.append(line)
 
