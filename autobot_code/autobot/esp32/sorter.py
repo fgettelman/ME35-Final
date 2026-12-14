@@ -38,16 +38,18 @@ ZONE_FOR_COLOR = {"red": "A", "green": "B", "blue": "C"}
 # a tag's center to the robot's tag, and which way it then faces (heading on screen:
 # 0 = right, 90 = down, 180 = left, -90 = up).
 # The tags are about 150 mm wide, so a tag's edge is 75 mm from its center.
-ZONE_OFFSET_MM = (175, 0)    # zones A/B/C: 100 mm right of the tag's right edge, level with it
+ZONE_OFFSET_MM = (140, 0)    # zones A/B/C: 65 mm right of the tag's right edge, level with it
+                             # (was 175: moved 35 mm closer)
 ZONE_HEADING = 180           # ...facing LEFT (towards the tag), then drops in the blue box
-HOME_OFFSET_MM = (-259, -126) # (measured 2026-12-13: home is 259 mm left of / 126 mm above the HOME tag)
-# was (-300, -75): home: 300 mm LEFT of the HOME tag (ID 5)'s center, level with
-                             # its TOP edge (-75 = half a 150 mm tag, upwards; more negative = higher)
+# Home is found from the HOME tag (ID 5) on the floor, so it stays right if the camera moves.
+# Offset and heading are measured with the tag as it lies now (its top edge pointing right on
+# screen, heading 0); if the tag or the camera is turned, they turn with it.
+HOME_OFFSET_MM = (-259, -126) # robot's tag from the HOME tag's center: 259 mm left, 126 mm up
+                             # (measured 2026-12-13 with WHERE, robot on home)
 HOME_HEADING = -90           # ...pointing UP
-HOME_APPROACH = False        # home: drive straight to the spot, then turn (no approach from below,
-                             # which went towards the bottom edge of the picture)
-HOME_SPOT = (1860, 1354)     # home as a fixed spot in camera mm (from WHERE, robot on home, 2026-12-13). Used instead of the
-                             # HOME tag offset above. None = use the HOME tag.
+HOME_APPROACH = False        # (not used by go_home any more)
+HOME_SPOT = None             # None = use the HOME tag (above). A fixed spot in camera mm, e.g.
+                             # (1860, 1354), only if the tag can't be used: it breaks if the camera moves.
 APPROACH_MM = 150            # first stop this much farther out, then drives straight in, so it
                              # arrives level with the tag (centered up/down) and already facing it
 PARK_TOLERANCE_MM = 30       # close enough to the parking spot
@@ -193,20 +195,67 @@ def park(tag_name, offset, heading, into_box=False, approach=True):
     return nav.go_to(x, y, PARK_TOLERANCE_MM) and nav.face(heading)
 
 
-def go_home(start):
-    say("driving home")
+HOME_TOL_MM = 50       # home counts as reached when the robot's tag is this close to the spot
+HOME_TRIES = 3         # drive attempts before giving up
+
+
+def home_spot(start):
+    """Where home is, in camera mm: next to the HOME tag (or HOME_SPOT if set; the start spot
+    if the camera hasn't seen the tag)."""
     if HOME_SPOT is not None:
-        ok = nav.go_to(HOME_SPOT[0], HOME_SPOT[1], PARK_TOLERANCE_MM) and nav.face(HOME_HEADING)
-    elif nav.zone("home") is not None:
-        ok = park("home", HOME_OFFSET_MM, HOME_HEADING, approach=HOME_APPROACH)
-    else:                                    # no HOME tag seen: back to where it started
-        say("the camera hasn't seen the HOME tag (ID 5): going back to the start spot")
-        ok = nav.go_to(start[0], start[1], PARK_TOLERANCE_MM) and nav.face(HOME_HEADING)
-    if ok:
-        say("home")
-    else:
-        say("could not get home (lost the robot?): put it back by hand")
-    return ok
+        return HOME_SPOT
+    t = nav.zone("home")
+    if t is not None:
+        a = math.radians(t[2])               # the tag's turn (0 when it lies as measured)
+        dx, dy = HOME_OFFSET_MM
+        return (t[0] + dx * math.cos(a) - dy * math.sin(a), t[1] + dx * math.sin(a) + dy * math.cos(a))
+    say("the camera hasn't seen the HOME tag (ID 5): using the start spot as home")
+    return (start[0], start[1])
+
+
+def home_heading():
+    """HOME_HEADING, turned with the HOME tag (if the camera sees it)."""
+    t = nav.zone("home") if HOME_SPOT is None else None
+    return HOME_HEADING + (t[2] if t is not None else 0)
+
+
+def _fresh_pose():
+    """The robot's pose from a camera picture taken after it stopped (the camera lags a little)."""
+    t0 = time.ticks_ms()
+    while time.ticks_diff(time.ticks_ms(), t0) < 400:
+        net.check()
+        time.sleep_ms(c.LOOP_MS)
+    return nav.pose()
+
+
+def go_home(start):
+    """Drives to the home spot and CHECKS it got there: measures the distance with a fresh
+    camera picture, and if it's more than HOME_TOL_MM off, points at the spot and tries again.
+    Then turns to HOME_HEADING. Says how far from the spot it ended up. Returns True if home."""
+    x, y = home_spot(start)
+    say("driving home to x %d, y %d" % (x, y))
+    off = None
+    for attempt in range(1, HOME_TRIES + 1):
+        nav.go_to(x, y, PARK_TOLERANCE_MM)
+        p = _fresh_pose()
+        if p is None:
+            say("home: the camera can't see the robot")
+            continue
+        off = ((p[0] - x) ** 2 + (p[1] - y) ** 2) ** 0.5
+        if off <= HOME_TOL_MM:
+            break
+        say("home try %d: stopped at x %d, y %d, %d mm from the spot: trying again"
+            % (attempt, p[0], p[1], off))
+        nav.face(math.degrees(math.atan2(y - p[1], x - p[0])))   # point at it, then drive straight
+    if off is None or off > HOME_TOL_MM:
+        say("could NOT get home (%s): put it back by hand"
+            % ("lost the robot" if off is None else "still %d mm off" % off))
+        return False
+    nav.face(home_heading())
+    p = _fresh_pose() or p
+    off = ((p[0] - x) ** 2 + (p[1] - y) ** 2) ** 0.5
+    say("home: robot at x %d, y %d, heading %d = %d mm from the spot" % (p[0], p[1], p[2], off))
+    return True
 
 
 def wait_for_robot():

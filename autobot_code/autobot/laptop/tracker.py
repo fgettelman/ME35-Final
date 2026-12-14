@@ -70,6 +70,11 @@ cam = cv2.VideoCapture(CAMERA_NUMBER)
 zones = {}                                   # last place each zone tag was seen, in pixels
 zone_sides = {}                              # and its side length in pixels, for the scale
 last_send = 0
+# Recording: press r in the camera window to start / stop. Saves recordings/run_<time>.mp4 and
+# one picture per second (recordings/run_<time>/0001.jpg ...), with the tags and arrows drawn on.
+recorder = None
+rec_dir = None
+last_still = 0
 while True:
     ok, frame = cam.read()
     if not ok:
@@ -118,9 +123,38 @@ while True:
             cv2.arrowedLine(frame, (robot[0], robot[1]), end, (0, 0, 255), 3)
         for name, (x, y, h) in zones.items():
             cv2.putText(frame, name, (x + 15, y - 15), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+        if recorder is not None:
+            if zone_sides and robot:
+                mm = TAG_MM / (sum(zone_sides.values()) / len(zone_sides))
+                cv2.putText(frame, "robot x %d y %d heading %d" % (robot[0] * mm, robot[1] * mm, robot[2]),
+                            (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+            cv2.putText(frame, time.strftime("REC %H:%M:%S"), (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1,
+                        (0, 0, 255), 2)
+            recorder.write(frame)
+            if time.time() - last_still >= 1:
+                n = len(os.listdir(rec_dir)) + 1
+                cv2.imwrite(os.path.join(rec_dir, "%04d.jpg" % n), frame)
+                last_still = time.time()
         cv2.imshow("tracker", frame)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
             break
+        if key == ord("r"):
+            if recorder is None:
+                name = time.strftime("run_%H%M%S")
+                folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recordings")
+                rec_dir = os.path.join(folder, name)
+                os.makedirs(rec_dir, exist_ok=True)
+                h, w = frame.shape[:2]
+                recorder = cv2.VideoWriter(os.path.join(folder, name + ".mp4"),
+                                           cv2.VideoWriter_fourcc(*"mp4v"), 10, (w, h))
+                print("Recording to", os.path.join(folder, name + ".mp4"), "(press r again to stop)")
+            else:
+                recorder.release()
+                recorder = None
+                print("Recording stopped. Pictures in", rec_dir)
 
+if recorder is not None:
+    recorder.release()
 cam.release()
 cv2.destroyAllWindows()
