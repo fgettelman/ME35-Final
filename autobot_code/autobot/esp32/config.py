@@ -25,8 +25,8 @@ def _secret(names):
 
 WIFI_SSID = _secret(("SSID", "ssid", "WIFI_SSID", "wifi_ssid"))
 WIFI_PASS = _secret(("PWD", "pwd", "PASSWORD", "password", "WIFI_PASS", "WIFI_PASSWORD", "PASS"))
-MQTT_BROKER = "10.5.13.148" #mia
-# MQTT_BROKER = "10.5.10.52" #maggie
+# MQTT_BROKER = "10.5.13.148" #mia
+MQTT_BROKER = "10.5.10.52" #maggie
 CLIENT_ID = "team1-autobot"
 
 TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)

@@ -5,7 +5,8 @@
 #
 # Finds the ArUco markers on the robot and on zones A, B, C, and sends their positions
 # to the autobot about 10 times a second:
-#   {"robot": [x, y, heading] or null, "zones": {"A": [x, y, heading], ..., "drawing": [...]}}
+#   {"robot": [x, y, heading] or null, "zones": {"A": [x, y, heading], ..., "drawing": [...]},
+#    "edges": {"drawing": [[left edge x, y], [right edge x, y]], ...}, "robot_mm": robot tag side}
 # x, y are mm on the floor (worked out from the printed tag size), y points down the image;
 # heading is in degrees, clockwise on screen, and is the way the tag's top edge points.
 # It also saves drawing.jpg when the robot sends "capture" (it replaces camera.py,
@@ -18,8 +19,8 @@ import time
 import cv2
 import paho.mqtt.client as mqtt
 
-BROKER = "10.5.13.148" #mia
-#BROKER = "10.5.10.52" #maggie
+#BROKER = "10.5.13.148" #mia
+BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"
 CAMERA_NUMBER = 0 if sys.platform == "win32" else 0   # the USB camera: 0 on the Windows laptop, 1 on the Mac
@@ -69,6 +70,9 @@ client.loop_start()                          # paho reconnects by itself in this
 cam = cv2.VideoCapture(CAMERA_NUMBER)
 zones = {}                                   # last place each zone tag was seen, in pixels
 zone_sides = {}                              # and its side length in pixels, for the scale
+zone_edges = {}                              # middle of each zone tag's left and right edge, pixels
+robot_side = None                            # robot tag's side length in pixels (smoothed)
+SMOOTH = 0.2   # floor tags don't move: average their corners over ~1 s so the edges don't jitter
 last_send = 0
 # Recording: press r in the camera window to start / stop. Saves recordings/run_<time>.mp4 and
 # one picture per second (recordings/run_<time>/0001.jpg ...), with the tags and arrows drawn on.
@@ -103,11 +107,23 @@ while True:
                 if marker_id == zone_id:
                     zones[name] = [int(cx), int(cy), int(round(heading))]
                     zone_sides[name] = sum(math.dist(pts[i], pts[(i + 1) % 4]) for i in range(4)) / 4
+                    # left edge = top-left..bottom-left corners, right edge = top-right..bottom-right
+                    # (the tag's own left/right, with its top edge pointing "up")
+                    new = [(pts[0] + pts[3]) / 2, (pts[1] + pts[2]) / 2]
+                    old = zone_edges.get(name)
+                    zone_edges[name] = new if old is None else [o + SMOOTH * (n - o) for o, n in zip(old, new)]
+            if marker_id == ROBOT_ID:
+                side = sum(math.dist(pts[i], pts[(i + 1) % 4]) for i in range(4)) / 4
+                robot_side = side if robot_side is None else robot_side + SMOOTH * (side - robot_side)
 
     if zone_sides and time.time() - last_send > SEND_EVERY_S:   # needs one floor tag for the scale
         mm = TAG_MM / (sum(zone_sides.values()) / len(zone_sides))   # mm per pixel
         msg = {"robot": robot and [round(robot[0] * mm), round(robot[1] * mm), robot[2]],
-               "zones": {n: [round(x * mm), round(y * mm), h] for n, (x, y, h) in zones.items()}}
+               "zones": {n: [round(x * mm), round(y * mm), h] for n, (x, y, h) in zones.items()},
+               # [[left edge middle x, y], [right edge middle x, y]] of each floor tag, mm
+               "edges": {n: [[round(float(e[0]) * mm, 1), round(float(e[1]) * mm, 1)] for e in lr]
+                         for n, lr in zone_edges.items()},
+               "robot_mm": robot_side and round(robot_side * mm, 1)}   # robot tag's side as seen
         client.publish(TOPIC_POSE, json.dumps(msg))
         last_send = time.time()
     elif not zone_sides and time.time() - last_send > 2:
