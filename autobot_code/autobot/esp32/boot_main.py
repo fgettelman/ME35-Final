@@ -5,7 +5,7 @@
 #   "test_drive" - drive test: waits for A, B, C, L0, L1, L2, HOME, WHERE from test_drive_to_tag.py
 #   "test_sort"  - one marble per S typed at the laptop
 #   "test_lanes" - drawing zone: L0/L1/L2 drive to a lane of the rack under tag 4 and drop
-#   "run_zones"  - the real zone run: waits for the zone colors (arena/drop) and GO, then on its own
+#   "run_zones"  - the real zone run: waits for the zone colors (goal) and GO, then on its own
 #   "run_all"    - the WHOLE run: zone colors + GO, then drop boxes AND drawing, then the photo
 #   "main"       - the old full mission (not up to date: use run_all)
 # To switch, change RUN and copy this file again.

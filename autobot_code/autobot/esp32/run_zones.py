@@ -4,7 +4,7 @@
 #   reads the color -> if a zone still needs that color: slots into that zone's drop box,
 #   drops it, backs out straight, drives home -> otherwise drops it at home (reject pile)
 # until zones A, B and C each have their marble, or the funnel looks empty.
-# Zone colors come from Milan's message on TOPIC_DROP (arena/drop), e.g.
+# Zone colors come from Milan's message on TOPIC_DROP (goal), e.g.
 #   {"A": "red", "B": "white", "C": "blue"}
 # It needs that message and GO, in either order; a GO sent before it started still counts.
 #

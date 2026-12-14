@@ -9,7 +9,7 @@
 #   HOME         back to where the robot was when test_drive.py started
 #   WHERE        the robot reports where it is and which tags it has seen
 #   S            (with esp32/test_sort.py) read the loaded marble, take it to its zone, come home
-#   DROP A=red B=white C=green   stands in for Milan: sends the zone colors on arena/drop
+#   DROP A=red B=white C=green   stands in for Milan: sends the zone colors on goal
 # The robot's replies print here as [robot] lines. Sounds:
 #   robot connected to MQTT    -> two rising beeps
 #   robot received a command   -> one short high beep
@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOPIC_TEST = "team1/test_goto"          # must match esp32/test_drive.py
 TOPIC_STATUS = "team1/status"
 TOPIC_GO = "team1/go"                   # must match TOPIC_GO in esp32/config.py (the RC controller's GO)
-TOPIC_DROP = "arena/drop"               # Milan's topic, same as TOPIC_DROP in esp32/config.py
+TOPIC_DROP = "goal"               # Milan's topic, same as TOPIC_DROP in esp32/config.py
 
 # Use the same broker as tracker.py, without starting the tracker yet
 BROKER = None
@@ -96,7 +96,8 @@ def prompt():
             if set(colors) != {"A", "B", "C"}:
                 print("use: DROP A=red B=white C=green")
                 continue
-            client.publish(TOPIC_DROP, json.dumps(colors), retain=True)
+            # NOT retained: "goal" is shared with every team on the arena broker
+            client.publish(TOPIC_DROP, json.dumps(colors))
             print("sent", TOPIC_DROP, json.dumps(colors))
             continue
         if cmd == "D":

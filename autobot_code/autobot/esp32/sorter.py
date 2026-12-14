@@ -31,7 +31,7 @@ import drive
 
 # ---------- Which color goes to which zone (change freely) ----------
 ZONE_FOR_COLOR = {"red": "A", "green": "B", "blue": "C"}
-# ...until Milan's message arrives on TOPIC_DROP (arena/drop), e.g.
+# ...until Milan's message arrives on TOPIC_DROP (goal), e.g.
 #   {"A": "red", "B": "white", "C": "blue"}
 # which replaces this. Send it any time; the newest one counts.
 # Where the robot parks, as seen in the camera picture (mm; x = right, y = down) measured from

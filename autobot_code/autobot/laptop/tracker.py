@@ -19,7 +19,8 @@ import time
 import cv2
 import paho.mqtt.client as mqtt
 
-BROKER = "10.5.13.148" #mia
+BROKER = "10.5.14.187" # arena broker (sends the drop zones)
+#BROKER = "10.5.13.148" #mia
 #BROKER = "10.5.10.52" #maggie
 TOPIC_POSE = "team1/pose"
 TOPIC_CAMERA = "team1/camera"

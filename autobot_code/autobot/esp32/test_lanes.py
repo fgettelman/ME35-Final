@@ -122,10 +122,10 @@ CLEAR_BACK_MM = 300      # after a lane drop: reverse this far, then read the ne
                          # (unusable ones are dropped there; make it bigger if they roll into the rack)
 LANES_FILE = "/autobot/lanes.json"   # marbles already in each lane, kept through restarts
 LANE_FILL_ROWS = [0, 1, 2]   # the 1st marble in a lane rolls to the tag end = goal row 0
-# The goal picture (goal_image/goal.png), used until goal_reader.py's message arrives.
+# The goal picture (goal_image/goal.jpg), used until goal_reader.py's message arrives.
 GOAL_GRID = [["red", "blue", "green"],
-             ["green", "green", "red"],
-             ["blue", "black", "green"]]
+             ["blue", "blue", "red"],
+             ["black", "red", "green"]]
 
 
 def _edges():

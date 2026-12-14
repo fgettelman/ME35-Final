@@ -25,11 +25,12 @@ def _secret(names):
 
 WIFI_SSID = _secret(("SSID", "ssid", "WIFI_SSID", "wifi_ssid"))
 WIFI_PASS = _secret(("PWD", "pwd", "PASSWORD", "password", "WIFI_PASS", "WIFI_PASSWORD", "PASS"))
-MQTT_BROKER = "10.5.13.148" #mia
+MQTT_BROKER = "10.5.14.187" # arena broker (sends the drop zones)
+# MQTT_BROKER = "10.5.13.148" #mia
 # MQTT_BROKER = "10.5.10.52" #maggie
 CLIENT_ID = "team1-autobot"
 
-TOPIC_DROP = "arena/drop"        # Milan's topic for {"A": .., "B": .., "C": ..}  (ask Milan)
+TOPIC_DROP = "goal"              # the arena's shared topic for the zone colors {"A": .., "B": .., "C": ..}
 TOPIC_GOAL = "team1/goal"        # sent by goal_reader.py on the laptop
 TOPIC_GO = "team1/go"            # GO button on the RC controller: pressed ONCE, after the RC bot run
 TOPIC_STATUS = "team1/status"    # the autobot says what it is doing
