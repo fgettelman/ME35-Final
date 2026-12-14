@@ -79,7 +79,7 @@ client.connect(BROKER)
 client.loop_start()
 
 COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE", "SORT", "F"}
-LANE_COMMANDS = {"LINE", "DROP", "BACK", "DIST", "SPACE", "SHIFT", "RESET", "FILL", "LINES", "TRIM", "STOP"}     # test_lanes.py only
+LANE_COMMANDS = {"LINE", "DROP", "BACK", "DIST", "SPACE", "SHIFT", "RESET", "FILL", "LINES", "TRIM", "TOE", "DEPTH", "STOP"}     # test_lanes.py only
 
 
 def prompt():

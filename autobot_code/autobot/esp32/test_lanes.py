@@ -29,8 +29,12 @@
 #                 lanes are full, then go home. Funnel empty: goes home, waits to be reloaded,
 #                 carries on by itself (STOP while waiting ends it)
 #                 (goal grid from goal_reader.py, else GOAL_GRID below)
-#    DIST 300     set how far from the tag it stops (mm), SPACE 50 lane spacing, SHIFT 0 sideways
+#    DIST 300     set how far from the tag it stops (mm). Sideways the lanes line up with the
+#                 drawing tag's edges (see lane_spot), so SPACE is no longer used
 #    TRIM 1 30    sideways nudge for one lane only (mm, + = right)
+#    DEPTH 2 10   lane 2 only: drive 10 mm farther in towards the tag (- = stop sooner)
+#    TOE 7        tilt: lane 0 turns 7 deg right, lane 2 7 deg left (TOE 0 7: one lane only).
+#                 Only the angle changes, not where it drops
 #    RESET        lanes are empty again    FILL 1 0 2   set how many marbles are in lanes 0, 1, 2
 #    (the counts are saved on the board in lanes.json, so a restart remembers them)
 #    HOME, WHERE, F (1 s forward, no camera)
@@ -65,16 +69,30 @@ CENTER_LANE_MM = 57.4    # lane 1: 2.258 in wide
 LANE_SPACING_MM = CENTER_LANE_MM / 2 + OUTER_LANE_MM / 2   # 48.0 mm: middle of lane 1 -> middle of lane 0 or 2
 LANE_SHIFT_MM = 0        # moves all 3 lanes sideways (+ = robot's right as it faces the tag), if
                          # the rack isn't centered under the tag (in the photo it's ~8 mm left: -8)
-LANE_TRIM_MM = [14, 6, 9]    # extra sideways nudge per lane (+ = right), measured with LINE 0/1/2:
+LANE_DEPTH_MM = [0, 0, 10]   # per lane: drive this much farther in towards the tag (mm, + = closer;
+                         # lane 2 stopped ~1 cm short)
+ROBOT_TAG_MM = 50        # robot tag's side as the camera sees it; only used if tracker.py doesn't send it
+TAG_SIDE_MM = 150        # drawing tag's side; only used if tracker.py doesn't send its edges
+LANE_TOL_MM = 8          # lined up = robot tag within this many mm sideways of the lane's spot...
+DEPTH_TOL_MM = 15        # ...and within this many mm short of / past it. Else back out and retry
+LANE_TRIES = 3           # tries before giving up (marble stays loaded)
+RETRY_BACK_MM = 200      # how far it backs out straight before trying again
+LANE_STOP_MM = 30        # driving in: stop when this close to the spot along the lane (the camera
+                         # lags, so it coasts a bit further; the tries learn the rest)
+AIM_FIX_MAX_MM = 40      # learned aim corrections never more than this
+LANE_TRIM_MM = [0, 0, 0]     # extra sideways nudge per lane (+ = right). Lanes now line up with the
+                         # tag's edges, so these should stay 0. (Old trims, from the center-based
+                         # lanes: [14, 6, 9].) Old notes:
                          # lane 0's opening is at -42 mm (not -48), lane 1's at ~0, lane 2's at
                          # +57 (not +48). 2nd test: lanes 0 and 1 still too far left -> +8, +6.
-                         # Tune with TRIM <lane> <mm>
-TOE_IN_DEG = 5           # outer lanes: turn this much in towards the middle (lane 0 a little
+TOE_IN_DEG = [5, 0, 5]   # per lane (0, 1, 2), tune with TOE 7 (both outer) or TOE 0 7 (one lane).
+                         # outer lanes: turn this much in towards the middle (lane 0 a little
                          # right, lane 2 a little left; lane 1 straight). The funnel is under
                          # the tag's center, so turning doesn't move where it drops
 HOLD_GAIN = 0.4          # driving into a lane: degrees of correction per mm off the lane's line
 HOLD_MAX_DEG = 15        # ...at most this much, so it stays nearly parallel to the lane
 BACK_UP_MM = 250         # after dropping: reverse straight back this far before turning
+CLEAR_RACK_MM = 400      # HOME: closer than this to the drawing tag -> back up BACK_UP_MM first
 LANE_APPROACH_MM = 250   # straight run into a lane: starts this far out (longer than the zones'
                          # 150, so a sideways miss at the start gives only a slight angle)
 SQUARE_DEG = 8           # arrives more crooked than this: turns to point straight along the lane
@@ -88,20 +106,53 @@ GOAL_GRID = [["red", "blue", "green"],
              ["blue", "black", "green"]]
 
 
-def lane_spot(lane):
-    """(offset from the tag in camera mm, heading) of the drop spot for lane 0, 1 or 2."""
-    th = math.radians(nav.zone(TAG)[2])
-    ux, uy = math.cos(th), math.sin(th)          # the tag's top edge direction
+def _edges():
+    """The drawing tag's left and right edge middles (camera mm) and the robot tag's side, from
+    the tracker. Falls back to the tag center +- TAG_SIDE_MM / 2 with an older tracker.py."""
+    msg = net.inbox.get(c.TOPIC_POSE)
+    t = nav.zone(TAG)
+    robot_mm = (msg.get("robot_mm") if isinstance(msg, dict) else None) or ROBOT_TAG_MM
+    e = ((msg.get("edges") or {}).get(TAG)) if isinstance(msg, dict) else None
+    if e:
+        return e[0], e[1], robot_mm
+    th = math.radians(t[2])
+    vx, vy = -math.sin(th), math.cos(th)             # the tag's own right (top edge = heading)
+    h = TAG_SIDE_MM / 2
+    return [t[0] - vx * h, t[1] - vy * h], [t[0] + vx * h, t[1] + vy * h], robot_mm
+
+
+def lane_spot(lane, corrected=False):
+    """(offset from the tag's center in camera mm, heading) of the drop spot for lane 0, 1, 2.
+    Sideways it lines the robot's tag up with the drawing tag's EDGES, as the camera sees them:
+      lane 0: robot tag's left edge on the drawing tag's left edge
+      lane 2: robot tag's right edge on the drawing tag's right edge
+      lane 1: robot tag centered between the two edges
+    (+ LANE_TRIM_MM, normally 0). Along the lane: DROP_DIST_MM out from the tag (- LANE_DEPTH_MM).
+    corrected: where to AIM, i.e. moved by what the last tries learned (_aim_fix), so a steady
+    miss (camera lag, a weaker motor) is cancelled. Without it: the real spot, for checking."""
+    t = nav.zone(TAG)
+    left, right, robot_mm = _edges()
+    vx, vy = right[0] - left[0], right[1] - left[1]  # tag's left edge -> right edge
+    width = math.sqrt(vx * vx + vy * vy) or 1
+    vx, vy = vx / width, vy / width
+    ux, uy = vy, -vx                                 # the tag's top edge direction
     if RACK_BELOW_TAG:
-        gx, gy = -ux, -uy                        # tag -> rack direction
+        gx, gy = -ux, -uy                            # tag -> rack direction
+        rx, ry = vx, vy                              # robot faces the tag: its right = tag's right
     else:
         gx, gy = ux, uy
-    rx, ry = gy, -gx                             # robot's right as it faces the tag (y is down)
-    side = (lane - 1) * LANE_SPACING_MM + LANE_SHIFT_MM + LANE_TRIM_MM[lane]    # lane 0: -48 mm (left), 2: +48 (right)
-    off = (gx * DROP_DIST_MM + rx * side, gy * DROP_DIST_MM + ry * side)
-    # Facing the tag (lanes 0 and 2 toed in by TOE_IN_DEG), shifted sideways so the robot's
-    # tag is in front of the middle of that lane's opening.
-    facing = math.degrees(math.atan2(-gy, -gx)) + (1 - lane) * TOE_IN_DEG   # + = clockwise = right
+        rx, ry = -vx, -vy
+    bx, by = (left[0] + right[0]) / 2, (left[1] + right[1]) / 2   # middle between the edges
+    half = robot_mm / 2
+    side = [-width / 2 + half, 0, width / 2 - half][lane] + LANE_SHIFT_MM + LANE_TRIM_MM[lane]
+    dist = DROP_DIST_MM - LANE_DEPTH_MM[lane]
+    if corrected:
+        side += _aim_fix[lane][0]
+        dist += _aim_fix[lane][1]
+    off = (bx - t[0] + gx * dist + rx * side, by - t[1] + gy * dist + ry * side)
+    # Facing the tag (lanes 0 and 2 toed in by TOE_IN_DEG); the funnel is under the robot tag's
+    # center, so the toe-in doesn't move where the marble drops.
+    facing = math.degrees(math.atan2(-gy, -gx)) + (1 - lane) * TOE_IN_DEG[lane]   # + = clockwise = right
     return off, facing
 
 
@@ -145,17 +196,20 @@ def _drive_lane(x, y, facing, stop_mm):
     return nav._steer(step, c.NAV_TIMEOUT_MS)
 
 
-def line_up(lane):
-    """Like the drop zones: drive to a point LANE_APPROACH_MM straight out from the lane's
-    opening, turn to face the tag square-on, drive straight in, and square up if it came in
-    crooked.
-    Then it says how close it got."""
-    if nav.zone(TAG) is None:
-        say("the camera hasn't seen the drawing tag (ID 4)")
-        return False
-    off, facing = lane_spot(lane)
+_aim_fix = [[0, 0], [0, 0], [0, 0]]   # per lane: [sideways, distance] aim corrections (mm), learned
+
+
+def _learn(lane, short, side):
+    """After a try: aim the other way by what it missed by, so the next try lands on the spot."""
+    f = _aim_fix[lane]
+    f[0] = max(-AIM_FIX_MAX_MM, min(AIM_FIX_MAX_MM, f[0] - side))    # ended right -> aim left
+    f[1] = max(-AIM_FIX_MAX_MM, min(AIM_FIX_MAX_MM, f[1] - short))   # stopped short -> aim closer
+
+
+def _approach_and_drive(lane):
+    """One try: to the start of the straight run, face along the lane, drive in, square up."""
     t = nav.zone(TAG)
-    say("lane %d: spot x %d, y %d, facing %d" % (lane, t[0] + off[0], t[1] + off[1], facing))
+    off, facing = lane_spot(lane, corrected=True)
     x, y = t[0] + off[0], t[1] + off[1]
     th = math.radians(facing)
     if not nav.go_to(x - LANE_APPROACH_MM * math.cos(th), y - LANE_APPROACH_MM * math.sin(th),
@@ -163,20 +217,51 @@ def line_up(lane):
         say("lane %d: couldn't reach the start of the straight run: going straight in" % lane)
     elif not nav.face(facing):
         return False
-    ok = _drive_lane(x, y, facing, s.PARK_TOLERANCE_MM)
+    ok = _drive_lane(x, y, facing, LANE_STOP_MM)
     p = s._fresh_pose()
     if ok and p is not None and abs((p[2] - facing + 180) % 360 - 180) > SQUARE_DEG:
         say("lane %d: came in %d deg crooked, squaring up" % (lane, (p[2] - facing + 180) % 360 - 180))
         nav.face(facing)
-    err = _errors(lane)
-    if err is not None:
+    return ok
+
+
+def line_up(lane):
+    """Drives to a point LANE_APPROACH_MM straight out from the lane, turns to face along it,
+    drives straight in. Then CHECKS with a fresh camera picture: if the robot's tag is more than
+    LANE_TOL_MM sideways off the lane (or DEPTH_TOL_MM short / past), it backs straight out and
+    comes in again, up to LANE_TRIES times. Returns True only when it is lined up."""
+    if nav.zone(TAG) is None:
+        say("the camera hasn't seen the drawing tag (ID 4)")
+        return False
+    left, right, robot_mm = _edges()
+    off, facing = lane_spot(lane)
+    t = nav.zone(TAG)
+    say("lane %d: spot x %d, y %d, facing %d (drawing tag %d mm wide, robot tag %d mm)"
+        % (lane, t[0] + off[0], t[1] + off[1], facing,
+           math.sqrt((right[0] - left[0]) ** 2 + (right[1] - left[1]) ** 2), robot_mm))
+    for attempt in range(1, LANE_TRIES + 1):
+        if not _approach_and_drive(lane):
+            say("lane %d: lost the robot or timed out" % lane)
+            return False
+        err = _errors(lane)
+        if err is None:
+            say("lane %d: the camera can't see the robot to check it" % lane)
+            return False
         short, side = err
         p = nav.pose()
-        say("lane %d: %d mm %s, %d mm %s of the lane, %s"
-            % (lane, abs(short), "short" if short > 0 else "past the spot",
+        say("lane %d, try %d: %d mm %s, %d mm %s of the lane, %s"
+            % (lane, attempt, abs(short), "short" if short > 0 else "past the spot",
                abs(side), "right" if side > 0 else "left",
                "heading %d (want %d)" % (p[2], facing) if p else "heading unknown"))
-    return ok
+        _learn(lane, short, side)
+        if abs(side) <= LANE_TOL_MM and abs(short) <= DEPTH_TOL_MM:
+            say("lane %d: lined up" % lane)
+            return True
+        if attempt < LANE_TRIES:
+            say("lane %d: not lined up, backing out %d mm to come in again" % (lane, RETRY_BACK_MM))
+            nav.back_up(RETRY_BACK_MM)
+    say("lane %d: still not lined up after %d tries" % (lane, LANE_TRIES))
+    return False
 
 
 def deliver(lane, home, color="the"):
@@ -193,6 +278,19 @@ def deliver(lane, home, color="the"):
     say("couldn't get to lane %d (timeout or lost the robot): marble still loaded, "
         "L%d or S to try again" % (lane, lane))
     return False
+
+
+def go_home(home):
+    """Home, but first, if it is still near the rack, reverse straight out (no turning), so
+    the turn and drive home don't run over the lanes."""
+    p, t = s._fresh_pose(), nav.zone(TAG)
+    if p is not None and t is not None:
+        d = ((p[0] - t[0]) ** 2 + (p[1] - t[1]) ** 2) ** 0.5
+        if d < CLEAR_RACK_MM:
+            say("near the rack (%d mm from the drawing tag): backing out %d mm before going home"
+                % (d, BACK_UP_MM))
+            nav.back_up(BACK_UP_MM)
+    s.go_home(home)
 
 
 LOOK_MS = 5000           # LINES: how long it waits at each lane so you can look
@@ -307,7 +405,7 @@ def sort_one(home):
             if unknown >= EMPTY_READS:
                 say("%d unreadable readings in a row: the funnel looks empty, going home to be "
                     "reloaded" % unknown)
-                s.go_home(home)
+                go_home(home)
                 if not wait_for_reload():
                     return
                 unknown = rejects = 0
@@ -330,16 +428,16 @@ def sort_one(home):
         s.drop()
         time.sleep_ms(SETTLE_MS)
     say("all 3 lanes are full: the drawing is done. Going home")
-    s.go_home(home)
+    go_home(home)
 
 
 def main():
     global DROP_DIST_MM, LANE_SPACING_MM, LANE_SHIFT_MM
     net.connect()
     home = s.wait_for_robot()
-    say("ready. Rack %s the tag, stop %d mm out, lanes %d mm apart. Already in the lanes: %s "
-        "(RESET to empty, FILL a b c to set). Next: %s"
-        % ("below" if RACK_BELOW_TAG else "above", DROP_DIST_MM, LANE_SPACING_MM, filled,
+    say("ready. Rack %s the tag, stop %d mm out, lanes lined up with the tag's edges. Already in "
+        "the lanes: %s (RESET to empty, FILL a b c to set). Next: %s"
+        % ("below" if RACK_BELOW_TAG else "above", DROP_DIST_MM, filled,
            ", ".join(next_wanted())))
     net.inbox.pop(s.TOPIC_TEST, None)
 
@@ -390,8 +488,18 @@ def main():
             elif w == "TRIM":            # TRIM 1 30: lane 1's sideways nudge = 30 mm (+ = right)
                 LANE_TRIM_MM[int(arg)] = int(words[2])
                 say("lane trims now %s mm" % LANE_TRIM_MM)
+            elif w == "DEPTH":           # DEPTH 2 10: lane 2 goes 10 mm farther in (+ = closer to the tag)
+                LANE_DEPTH_MM[int(arg)] = int(words[2])
+                say("lane depths now %s mm (+ = farther in)" % LANE_DEPTH_MM)
+            elif w == "TOE":             # TOE 7: lanes 0 and 2 both 7 deg in. TOE 0 7: lane 0 only
+                if len(words) > 2:
+                    TOE_IN_DEG[int(arg)] = float(words[2])
+                else:
+                    TOE_IN_DEG[0] = TOE_IN_DEG[2] = float(arg)
+                say("tilt in towards the middle now: lane 0 %g deg right, lane 2 %g deg left"
+                    % (TOE_IN_DEG[0], TOE_IN_DEG[2]))
             elif w == "HOME":
-                s.go_home(home)
+                go_home(home)
             elif w == "WHERE":
                 s.where()
                 if nav.zone(TAG) is not None:
