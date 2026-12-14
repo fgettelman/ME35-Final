@@ -79,7 +79,7 @@ client.connect(BROKER)
 client.loop_start()
 
 COMMANDS = {"A", "B", "C", "L0", "L1", "L2", "HOME", "WHERE", "SORT", "F"}
-LANE_COMMANDS = {"LINE", "DROP", "BACK", "DIST", "SPACE", "SHIFT"}     # test_lanes.py only
+LANE_COMMANDS = {"LINE", "DROP", "BACK", "DIST", "SPACE", "SHIFT", "RESET", "FILL", "LINES", "TRIM", "STOP"}     # test_lanes.py only
 
 
 def prompt():
@@ -114,7 +114,7 @@ def prompt():
             print("sent", cmd)
         elif cmd:
             print("unknown: use A, B, C, L0, L1, L2, D, HOME, WHERE, S, F, GO,"
-                  " or for test_lanes.py LINE n, DROP, BACK, DIST n, SPACE n, SHIFT n")
+                  " or for test_lanes.py LINE n, DROP, BACK, DIST n, SPACE n, SHIFT n, RESET, FILL a b c")
 
 
 # The prompt runs beside the tracker; the tracker keeps the main thread (macOS needs the

@@ -4,3 +4,6 @@ __pycache__/
 
 # Made by goal_reader.py on every read
 goal_check.png
+
+# Camera recordings from tracker.py (press r)
+recordings/
