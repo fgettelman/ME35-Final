@@ -101,11 +101,63 @@ def read_color():
                 best, best_d = name, d
         if best_d > c.MAX_DISTANCE:
             return None, "%s, closest %s but too far (%.3f)" % (shares, best, best_d)
+        if best == "empty":              # calibrate_empty.py: what the slot looks like with no marble
+            return None, "%s, empty slot (%.3f)" % (shares, best_d)
         return best, "%s, distance %.3f" % (shares, best_d)
     r, g, b = f[0], f[1], f[2]                            # no calibration: rough guess
     if max(r, g, b) - min(r, g, b) < 0.08:
         return None, shares + ", no clear color (rough guess)"
     return {r: "red", g: "green", b: "blue"}[max(r, g, b)], shares + " (rough guess)"
+
+
+# ---------- Careful reading: used by test_sort.py, run_zones-style loops and test_lanes.py ----------
+BRIGHT_WEIGHT = 4        # brightness counts this much more than the color shares when matching:
+                         # an empty slot has almost the same color as a red marble (R .49 G .34 vs
+                         # .50 .33) and black is close too; only brightness tells them apart
+                         # (red ~0.115, empty ~0.104, black ~0.076)
+AMBIGUOUS = 0.02         # two closest colors within this of each other = "unsure"
+READS = 3                # read_marble(): reads this many times...
+READ_GAP_MS = 150        # ...this far apart, and uses a color only if it came up at least twice
+
+
+def _dist(f, ref):
+    w = (1, 1, 1, BRIGHT_WEIGHT)
+    return sum((wi * (a - b)) ** 2 for wi, a, b in zip(w, f, ref)) ** 0.5
+
+
+def read_once():
+    """One reading: (color or None, detail). None if the slot is empty (calibrate_empty.py),
+    it matches nothing, or it is between two colors."""
+    if not CALIB:
+        return read_color()
+    f = features()
+    shares = "R=%.2f G=%.2f B=%.2f bright=%.3f" % tuple(f)
+    d = sorted((_dist(f, ref), name) for name, ref in CALIB.items())
+    best_d, best = d[0]
+    if best == "empty":
+        return None, "%s, empty slot (%.3f)" % (shares, best_d)
+    if best_d > c.MAX_DISTANCE:
+        return None, "%s, closest %s but too far (%.3f)" % (shares, best, best_d)
+    if len(d) > 1 and d[1][0] - best_d < AMBIGUOUS:
+        return None, "%s, between %s (%.3f) and %s (%.3f)" % (shares, best, best_d,
+                                                               d[1][1], d[1][0])
+    return best, "%s, %s %.3f" % (shares, best, best_d)
+
+
+def read_marble():
+    """Reads the loaded marble READS times; a color counts only if at least two readings agree.
+    Returns (color or None, detail); detail contains "empty slot" when the funnel is empty."""
+    seen = []
+    last = ""
+    for i in range(READS):
+        color, last = read_once()
+        seen.append("empty" if "empty slot" in last else color)
+        if seen.count("empty") >= 2:
+            return None, last
+        if color is not None and seen.count(color) >= 2:
+            return color, "%s (%s)" % (last, "/".join(str(x) for x in seen))
+        time.sleep_ms(READ_GAP_MS)
+    return None, "%s (%s)" % (last, "/".join(str(x) for x in seen))
 
 
 # ---------- Drop (servo made at the top of the file) ----------
@@ -130,6 +182,8 @@ nav.report = net.status          # a line every second while driving (see nav.py
 
 
 PREFIX = "sorter"             # run_zones.py / test_sort.py set their own name
+AUTO_START = True             # test_sort.py / test_lanes.py start their prompt when imported;
+                              # run_all.py sets this False first, to only borrow their code
 
 
 def say(text):
