@@ -4,13 +4,13 @@
 # press gets stuck. Same pin, broker and Wi-Fi as ME35Final_Controller_Code.py.
 # Needs on the board: Connect_tufts_eecs.py (Wi-Fi) and umqtt.simple
 #   (one time, on Wi-Fi:  import mip; mip.install("umqtt.simple"))
-# Check on the laptop:  mosquitto_sub -h 10.5.13.148 -t team1/go -v
+# Check on the laptop:  mosquitto_sub -h 10.5.14.187 -t team1/go -v
 import network
 from machine import Pin
 from time import sleep_ms
 from umqtt.simple import MQTTClient
 
-MQTT_BROKER = "10.5.13.148"      # the laptop running mosquitto (same as config.py on the robot)
+MQTT_BROKER = "10.5.14.187"      # arena broker (was 10.5.13.148, Mia's laptop) (same as config.py on the robot)
 MQTT_TOPIC = b"team1/go"
 MQTT_CLIENT_ID = "go-button-test"  # different from the robot's and the controller's IDs
 BUTTON_PIN = 21                  # GPIO number; the button connects it to GND

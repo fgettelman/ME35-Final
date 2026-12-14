@@ -12,7 +12,7 @@
 #    marble, or the funnel is empty. STOP (at the prompt) stops it between marbles.
 #    The GO button (RC controller) does the same as S.
 #    RESET: the zones are empty again (do it before a new run). Zone colors: sorter.ZONE_FOR_COLOR,
-#    or the newest message on arena/drop.
+#    or the newest message on goal.
 #    A, B, C drive into those boxes and back out (no drop). HOME, WHERE, F (1 s forward, no camera).
 # The real run (no S, starts on GO) is run_zones.py.
 import sys

@@ -1,6 +1,6 @@
 # run_all.py - the whole run, on its own: drop boxes AND the drawing, then the photo.
 #
-# Waits for the zone colors (Milan's arena/drop) and GO (team1/go), in either order.
+# Waits for the zone colors (Milan's goal) and GO (team1/go), in either order.
 # Phase 1, drop boxes: from home, reads each marble; a zone still needs it -> into that box and
 #   back home; anything else -> dropped at home. Until A, B and C each have their marble.
 # Phase 2, the drawing: test_lanes' S (lanes fill back row first; marbles no lane can take are

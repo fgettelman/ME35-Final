@@ -52,7 +52,7 @@ BUTTON_CONFIRM_READS = 2     # must read "pressed" this many times in a row (deb
 
 # ---------- WiFi + MQTT (start button for the autonomous bot) ----------
 # WiFi is handled by Connect_tufts_eecs.py (with wifi_cred.py) - copy both to this board.
-MQTT_BROKER = "10.5.13.148"      # IP of the machine running your MQTT broker
+MQTT_BROKER = "10.5.14.187"      # arena broker (was 10.5.13.148). IP of the machine running your MQTT broker
 MQTT_PORT = 1883
 MQTT_CLIENT_ID = "rc-controller"
 MQTT_TOPIC = b"team1/go"       # the autonomous bot subscribes to this
